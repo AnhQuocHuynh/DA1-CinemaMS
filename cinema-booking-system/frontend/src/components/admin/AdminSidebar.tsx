@@ -12,6 +12,7 @@ import {
   Settings,
   Ticket,
   Users,
+  X,
 } from 'lucide-react';
 
 const getNavItems = (t: (key: string) => string) => [
@@ -29,48 +30,66 @@ interface AdminSidebarProps {
   activeItemId?: string;
   userName?: string;
   userRole?: string;
+  mobileOpen?: boolean;
+  onMobileClose?: () => void;
   onLogout?: () => void;
   onSettings?: () => void;
 }
 
 export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   activeItemId,
+  mobileOpen = false,
+  onMobileClose,
   onLogout,
   onSettings,
 }) => {
   const { t } = useTranslation();
   const navItems = getNavItems(t);
 
-  return (
-    <aside className="hidden md:flex flex-col h-screen w-64 fixed left-0 top-0 bg-surface-container-low font-inter text-sm font-medium border-r border-outline-variant z-40">
-      <div className="px-6 py-4 mb-4">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded bg-accent flex items-center justify-center text-white">
+  const renderSidebarContent = (onItemClick?: () => void) => (
+    <>
+      <div className="px-6 py-4 mb-4 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-10 h-10 rounded bg-accent flex items-center justify-center text-white shrink-0">
             <Building2 className="w-5 h-5" />
           </div>
-          <div>
-            <div className="text-lg font-black text-on-surface">{t('adminSidebar.title')}</div>
-            <div className="text-xs text-on-surface-variant">{t('adminSidebar.subtitle')}</div>
+          <div className="min-w-0">
+            <div className="text-lg font-black text-on-surface truncate">{t('adminSidebar.title')}</div>
+            <div className="text-xs text-on-surface-variant truncate">{t('adminSidebar.subtitle')}</div>
           </div>
         </div>
+        {onItemClick && (
+          <button
+            type="button"
+            onClick={onItemClick}
+            aria-label={t('common.close', 'Close navigation')}
+            className="md:hidden p-2 rounded-lg text-on-surface-variant hover:bg-surface-container-high"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        )}
       </div>
 
-      <nav className="flex-1 px-3 space-y-1">
+      <nav className="flex-1 px-3 space-y-1 overflow-y-auto">
         {navItems.map((item) => {
           const Icon = item.icon;
-          const isActive = item.id === activeItemId;
+          const isActive =
+            item.id === activeItemId ||
+            (item.id === 'theaters_and_rooms' && activeItemId === 'rooms');
           return (
             <NavLink
               key={item.id}
               to={item.to}
+              onClick={onItemClick}
               className={({ isActive: navActive }) =>
-                `w-full flex items-center gap-3 px-3 py-2 rounded-md text-left transition-all duration-200 ease-in-out ${navActive || isActive
-                  ? 'bg-highlight text-accent border-r-4 border-accent'
-                  : 'text-on-surface-variant hover:bg-surface-container-high'
+                `w-full flex items-center gap-3 px-3 py-2 rounded-md text-left transition-all duration-200 ease-in-out ${
+                  navActive || isActive
+                    ? 'bg-highlight text-accent border-r-4 border-accent'
+                    : 'text-on-surface-variant hover:bg-surface-container-high'
                 }`
               }
             >
-              <Icon className="w-4 h-4" />
+              <Icon className="w-4 h-4 shrink-0" />
               {item.label}
             </NavLink>
           );
@@ -83,23 +102,54 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           <div className="space-y-2">
             <button
               type="button"
-              onClick={onSettings}
-              className="w-full flex items-center gap-3 px-3 py-2 rounded-md text-left text-on-surface-variant hover:bg-surface-container-high"
+              onClick={() => {
+                onItemClick?.();
+                onSettings?.();
+              }}
+              className={`w-full flex items-center gap-3 px-3 py-2 rounded-md text-left transition-colors ${
+                activeItemId === 'settings'
+                  ? 'bg-highlight text-accent border-r-4 border-accent'
+                  : 'text-on-surface-variant hover:bg-surface-container-high'
+              }`}
             >
-              <Settings className="w-4 h-4" />
+              <Settings className="w-4 h-4 shrink-0" />
               {t('adminSidebar.settings')}
             </button>
             <button
               type="button"
-              onClick={onLogout}
+              onClick={() => {
+                onItemClick?.();
+                onLogout?.();
+              }}
               className="w-full flex items-center gap-3 px-3 py-2 rounded-md text-left text-on-surface-variant hover:bg-surface-container-high"
             >
-              <LogOut className="w-4 h-4" />
+              <LogOut className="w-4 h-4 shrink-0" />
               {t('adminSidebar.logout')}
             </button>
           </div>
         </div>
       </div>
-    </aside>
+    </>
+  );
+
+  return (
+    <>
+      <aside className="hidden md:flex flex-col h-screen w-64 fixed left-0 top-0 bg-surface-container-low font-inter text-sm font-medium border-r border-outline-variant z-40">
+        {renderSidebarContent()}
+      </aside>
+
+      {mobileOpen && (
+        <div className="md:hidden fixed inset-0 z-50 flex">
+          <div
+            className="fixed inset-0 bg-black/50 backdrop-blur-sm"
+            onClick={onMobileClose}
+            aria-hidden="true"
+          />
+          <aside className="relative z-10 flex flex-col h-full w-72 max-w-[85vw] bg-surface-container-low font-inter text-sm font-medium border-r border-outline-variant shadow-2xl">
+            {renderSidebarContent(onMobileClose)}
+          </aside>
+        </div>
+      )}
+    </>
   );
 };
