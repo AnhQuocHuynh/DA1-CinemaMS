@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ChevronDown, ChevronRight, Plus, X, Loader2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import dayjs from 'dayjs';
@@ -22,9 +22,15 @@ export const RoomManagement: React.FC = () => {
 
   const { addToast } = useToast();
 
-  const [expandedTheaters, setExpandedTheaters] = useState<Record<string, boolean>>({
-    'theater-1': true,
-  });
+  const [expandedTheaters, setExpandedTheaters] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    if (theaters.length > 0) {
+      setExpandedTheaters((prev) =>
+        Object.keys(prev).length > 0 ? prev : { [theaters[0].id]: true }
+      );
+    }
+  }, [theaters]);
 
   // Modal States
   const [isTheaterModalOpen, setIsTheaterModalOpen] = useState(false);
@@ -174,6 +180,13 @@ export const RoomManagement: React.FC = () => {
   const totalCapacity = theaters.reduce((acc, theater) =>
     acc + theater.rooms.reduce((roomAcc, room) => roomAcc + (room.capacity || 0), 0), 0
   );
+  const operationalCapacity = theaters.reduce((acc, theater) =>
+    acc + theater.rooms
+      .filter((room) => room.status === 'operational')
+      .reduce((roomAcc, room) => roomAcc + (room.capacity || 0), 0),
+    0
+  );
+  const operationalPercent = totalCapacity > 0 ? Math.round((operationalCapacity / totalCapacity) * 100) : 0;
 
   return (
     <AdminLayout activeItemId="rooms">
@@ -204,10 +217,12 @@ export const RoomManagement: React.FC = () => {
                 <div className="text-[0.75rem] font-medium uppercase tracking-widest text-on-surface-variant">{t('adminRooms.totalCapacity', 'Total Global Capacity')}</div>
                 <div className="mt-2">
                   <span className="text-4xl font-extrabold tracking-tighter text-on-surface">{totalCapacity.toLocaleString()}</span>
-                  <span className="text-sm text-primary font-medium ml-2">+1.2% YoY</span>
+                  <span className="text-sm text-primary font-medium ml-2">
+                    {t('adminRooms.operationalRate', '{{percent}}% Operational', { percent: operationalPercent })}
+                  </span>
                 </div>
                 <div className="h-1.5 w-full bg-surface-container-low mt-4 overflow-hidden rounded-full">
-                  <div className="h-full bg-primary w-3/4"></div>
+                  <div className="h-full bg-primary transition-all duration-300" style={{ width: `${operationalPercent}%` }}></div>
                 </div>
               </div>
               <div className="bg-surface-container-lowest p-6 h-40 flex flex-col justify-between">

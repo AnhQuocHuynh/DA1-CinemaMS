@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect } from 'react';
+import React, { useCallback, useMemo, useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AdminLayout } from '../../components/admin/AdminLayout';
 import { AdminPageHeader } from '../../components/admin/AdminPageHeader';
@@ -6,8 +6,10 @@ import { AdminTopBar } from '../../components/admin/AdminTopBar';
 import { useAdminDashboard } from '../../hooks/useAdminDashboard';
 import { useAdminRooms } from '../../hooks/useAdminRooms';
 import { useAuthStore } from '../../store/authStore';
+import { adminService } from '../../services/adminService';
+import { AdminLiveSale } from '../../types/admin';
 import genericPoster from '../../resources/generic_movie_poster.png';
-import { Plus } from 'lucide-react';
+import { Plus, RefreshCw, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 export const AdminDashboard: React.FC = () => {
@@ -18,6 +20,29 @@ export const AdminDashboard: React.FC = () => {
   const { theaters } = useAdminRooms();
 
   const [currentTime, setCurrentTime] = useState(() => new Date());
+  const [isLiveModalOpen, setIsLiveModalOpen] = useState(false);
+  const [modalLiveSales, setModalLiveSales] = useState<AdminLiveSale[]>([]);
+  const [isLoadingLiveModal, setIsLoadingLiveModal] = useState(false);
+  const [isFabOpen, setIsFabOpen] = useState(false);
+
+  const fetchModalLiveSales = useCallback(async () => {
+    setIsLoadingLiveModal(true);
+    try {
+      const sales = await adminService.getLiveSales(20);
+      setModalLiveSales(sales);
+    } catch (error) {
+      console.error('Failed to load live sales feed:', error);
+    } finally {
+      setIsLoadingLiveModal(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isLiveModalOpen) return;
+    fetchModalLiveSales();
+    const poll = setInterval(fetchModalLiveSales, 10000);
+    return () => clearInterval(poll);
+  }, [isLiveModalOpen, fetchModalLiveSales]);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -67,6 +92,8 @@ export const AdminDashboard: React.FC = () => {
     return theaters.flatMap((theater) => theater.rooms.map((room) => ({ theater, room }))).slice(0, 6);
   }, [theaters]);
   const maxRevenue = useMemo(() => Math.max(...revenueSeries.map((point) => point.revenue), 1), [revenueSeries]);
+  const clampedOccupancy = Math.min(100, Math.max(0, Number(overview?.occupancyRate ?? 0)));
+  const occupancyStrokeOffset = Number((427.2 * (1 - clampedOccupancy / 100)).toFixed(1));
   const formatCurrency = (value?: number) =>
     new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(value || 0);
 
@@ -161,14 +188,14 @@ export const AdminDashboard: React.FC = () => {
                       strokeWidth="12"
                     />
                     <circle
-                      className="text-primary"
+                      className="text-primary transition-all duration-500"
                       cx="80"
                       cy="80"
                       fill="transparent"
                       r="68"
                       stroke="currentColor"
                       strokeDasharray="427.2"
-                      strokeDashoffset="110"
+                      strokeDashoffset={occupancyStrokeOffset}
                       strokeLinecap="round"
                       strokeWidth="12"
                     />
@@ -215,7 +242,11 @@ export const AdminDashboard: React.FC = () => {
                     </div>
                   ))}
                 </div>
-                <button className="w-full mt-10 py-3 border border-slate-700 rounded text-[10px] font-bold uppercase tracking-widest hover:bg-inverse-surface transition-colors">
+                <button
+                  type="button"
+                  onClick={() => setIsLiveModalOpen(true)}
+                  className="w-full mt-10 py-3 border border-slate-700 rounded text-[10px] font-bold uppercase tracking-widest hover:bg-inverse-surface/80 transition-colors"
+                >
                   {t('adminDashboard.viewLiveDashboard', 'View Live Dashboard')}
                 </button>
               </div>
@@ -322,12 +353,121 @@ export const AdminDashboard: React.FC = () => {
               </div>
             </footer>
 
-            <button className="fixed bottom-10 right-10 w-14 h-14 bg-primary text-on-primary rounded-full shadow-xl flex items-center justify-center active:scale-95 transition-all z-40">
-              <Plus className="w-6 h-6" />
-            </button>
+            <div className="fixed bottom-10 right-10 z-40 flex flex-col items-end gap-3">
+              {isFabOpen && (
+                <div className="w-56 rounded-xl bg-surface-container-lowest border border-outline-variant/40 shadow-2xl p-2 space-y-1">
+                  <p className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">
+                    {t('adminDashboard.quickCreate', 'Quick Create')}
+                  </p>
+                  {[
+                    { label: t('adminSidebar.movies', 'Movies'), to: '/admin/movies' },
+                    { label: t('adminSidebar.events', 'Events'), to: '/admin/events' },
+                    { label: t('adminSidebar.showtimes', 'Showtimes'), to: '/admin/showtimes' },
+                    { label: t('adminSidebar.vouchers', 'Vouchers'), to: '/admin/pricing' },
+                  ].map((item) => (
+                    <button
+                      key={item.to}
+                      type="button"
+                      onClick={() => {
+                        setIsFabOpen(false);
+                        navigate(item.to);
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-lg text-xs font-semibold text-on-surface hover:bg-surface-container transition-colors"
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={() => setIsFabOpen((v) => !v)}
+                aria-label={t('adminDashboard.quickCreate', 'Quick Create')}
+                aria-expanded={isFabOpen}
+                className="w-14 h-14 bg-primary text-on-primary rounded-full shadow-xl flex items-center justify-center active:scale-95 transition-all"
+              >
+                <Plus className={`w-6 h-6 transition-transform ${isFabOpen ? 'rotate-45' : ''}`} />
+              </button>
+            </div>
           </>
         )}
       </main>
+
+      {isLiveModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+          onClick={() => setIsLiveModalOpen(false)}
+        >
+          <div
+            className="bg-surface-container-lowest border border-outline-variant/30 rounded-2xl w-full max-w-2xl max-h-[85vh] shadow-2xl flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-6 py-4 border-b border-outline-variant/30 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-2.5 w-2.5 rounded-full bg-error animate-pulse"></span>
+                <h2 className="text-lg font-bold text-on-surface">
+                  {t('adminDashboard.liveSalesFeed', 'Live Sales Feed (Top 20)')}
+                </h2>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={fetchModalLiveSales}
+                  disabled={isLoadingLiveModal}
+                  aria-label="Refresh live sales"
+                  className="p-2 rounded-lg text-on-surface-variant hover:bg-surface-container transition-colors disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-4 h-4 ${isLoadingLiveModal ? 'animate-spin' : ''}`} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsLiveModalOpen(false)}
+                  aria-label="Close live sales"
+                  className="p-2 rounded-lg text-on-surface-variant hover:bg-surface-container transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+            <div className="p-6 overflow-y-auto space-y-3">
+              {modalLiveSales.length === 0 ? (
+                <p className="text-sm text-center py-8 text-on-surface-variant">
+                  {isLoadingLiveModal
+                    ? t('adminDashboard.loading', 'Loading dashboard...')
+                    : t('adminDashboard.noLiveSales', 'No recent ticket sales yet.')}
+                </p>
+              ) : (
+                modalLiveSales.map((sale) => (
+                  <div
+                    key={sale.id}
+                    className="flex items-center gap-4 p-3 rounded-xl bg-surface-container-low border border-outline-variant/20"
+                  >
+                    <div className="w-11 h-11 rounded bg-slate-700/30 overflow-hidden shrink-0">
+                      <img
+                        src={sale.posterUrl || genericPoster}
+                        alt={sale.movieTitle}
+                        className="w-full h-full object-cover"
+                        onError={(e) => {
+                          const target = e.target as HTMLImageElement;
+                          target.onerror = null;
+                          target.src = genericPoster;
+                        }}
+                      />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-bold text-on-surface truncate">{sale.movieTitle}</p>
+                      <p className="text-xs text-on-surface-variant">
+                        {sale.tickets} {t('adminDashboard.tickets', 'Tickets')} • {sale.screen}
+                      </p>
+                    </div>
+                    <span className="text-sm font-bold text-primary shrink-0">{formatCurrency(sale.amount)}</span>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </AdminLayout>
   );
 };

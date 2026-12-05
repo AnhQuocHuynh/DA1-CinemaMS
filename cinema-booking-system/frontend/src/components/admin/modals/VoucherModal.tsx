@@ -81,19 +81,28 @@ export const VoucherModal: React.FC<VoucherModalProps> = ({ isOpen, onClose, onS
                 <label className="text-xs font-bold uppercase tracking-widest text-on-surface-variant">Discount Type</label>
                 <select name="discountType" value={formData.discountType} onChange={handleChange} className="w-full bg-surface-container-highest border-none rounded-lg p-3 text-sm outline-none focus:ring-1 focus:ring-primary">
                   <option value="PERCENTAGE">Percentage (%)</option>
-                  <option value="FIXED_AMOUNT">Fixed Amount ($)</option>
+                  <option value="FIXED_AMOUNT">Fixed Amount (VND)</option>
                 </select>
               </div>
 
               <div className="space-y-1">
                 <label className="text-xs font-bold uppercase tracking-widest text-on-surface-variant">Value <span className="text-error">*</span></label>
-                <input required type="number" step="0.01" name="discountValue" value={formData.discountValue} onChange={handleChange} className="w-full bg-surface-container-highest border-none rounded-lg p-3 text-sm outline-none focus:ring-1 focus:ring-primary" placeholder="e.g. 20 or 5.00" />
+                <input
+                  required
+                  type="number"
+                  step={formData.discountType === 'PERCENTAGE' ? '0.01' : '1000'}
+                  name="discountValue"
+                  value={formData.discountValue}
+                  onChange={handleChange}
+                  className="w-full bg-surface-container-highest border-none rounded-lg p-3 text-sm outline-none focus:ring-1 focus:ring-primary"
+                  placeholder={formData.discountType === 'PERCENTAGE' ? 'e.g. 20' : 'e.g. 50000'}
+                />
               </div>
             </div>
 
             <div className="space-y-1">
-              <label className="text-xs font-bold uppercase tracking-widest text-on-surface-variant">Max Discount Amount (Optional)</label>
-              <input type="number" step="0.01" name="maxDiscountAmount" value={formData.maxDiscountAmount} onChange={handleChange} className="w-full bg-surface-container-highest border-none rounded-lg p-3 text-sm outline-none focus:ring-1 focus:ring-primary" placeholder="Cap for percentage discounts" />
+              <label className="text-xs font-bold uppercase tracking-widest text-on-surface-variant">Max Discount Amount (VND, Optional)</label>
+              <input type="number" step="1000" name="maxDiscountAmount" value={formData.maxDiscountAmount} onChange={handleChange} className="w-full bg-surface-container-highest border-none rounded-lg p-3 text-sm outline-none focus:ring-1 focus:ring-primary" placeholder="e.g. 100000" />
             </div>
 
             <div className="grid grid-cols-2 gap-4">

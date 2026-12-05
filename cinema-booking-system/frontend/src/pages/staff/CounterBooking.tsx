@@ -1,5 +1,5 @@
 import React, { useMemo, useState, useEffect } from 'react';
-import { CheckCircle, FileText, Loader2, Ticket, UserRound } from 'lucide-react';
+import { CheckCircle, FileText, Loader2, Ticket, UserRound, X } from 'lucide-react';
 import { StaffLayout } from '../../components/staff/StaffLayout';
 import { PrintableTicket } from '../../components/PrintableTicket';
 import { downloadElementAsPDF } from '../../utils/pdfGenerator';
@@ -8,9 +8,9 @@ import { staffService } from '../../services/staffService';
 import { movieService, MovieResponse } from '../../services/movieService';
 import { showtimeService } from '../../services/showtimeService';
 import { ShowtimeResponse } from '../../types/showtime';
-import { Seat, SeatMap, TicketDetails } from '../../types/booking';
+import { BackendVoucher, Seat, SeatMap, TicketDetails } from '../../types/booking';
 import { StaffCounterBookingResult } from '../../types/staff';
-import { formatVND } from '../../utils/formatters';
+import { formatVND, parseVND } from '../../utils/formatters';
 import { useToast } from '../../contexts/ToastContext';
 import { useTranslation } from 'react-i18next';
 
@@ -35,6 +35,9 @@ export const CounterBooking: React.FC = () => {
   const [memberUser, setMemberUser] = useState<{ id: number; fullName: string; phone: string; tier?: string; loyaltyPoints?: number } | null>(null);
   const [isLookingUp, setIsLookingUp] = useState(false);
   const [lookupNotice, setLookupNotice] = useState<string | null>(null);
+  const [appliedVoucher, setAppliedVoucher] = useState<BackendVoucher | null>(null);
+  const [isApplyingVoucher, setIsApplyingVoucher] = useState(false);
+  const [voucherError, setVoucherError] = useState<string | null>(null);
 
   useEffect(() => {
     const fetchMovies = async () => {
@@ -74,12 +77,52 @@ export const CounterBooking: React.FC = () => {
     setShowtimeId('');
     setSeatMap(null);
     setSelectedSeats([]);
+    setAppliedVoucher(null);
+    setVoucherError(null);
   };
 
   const subtotal = useMemo(
     () => selectedSeats.reduce((sum, seat) => sum + seat.price, 0),
     [selectedSeats]
   );
+
+  const discountAmount = useMemo(() => {
+    if (!appliedVoucher || subtotal <= 0) return 0;
+    if (appliedVoucher.discountType === 'PERCENTAGE') {
+      const pct = parseVND(appliedVoucher.discountValue) / 100;
+      const raw = Math.round(subtotal * pct);
+      const maxDiscount = appliedVoucher.maxDiscountAmount
+        ? parseVND(appliedVoucher.maxDiscountAmount)
+        : Infinity;
+      return Math.min(raw, maxDiscount, subtotal);
+    }
+    return Math.min(parseVND(appliedVoucher.discountValue), subtotal);
+  }, [appliedVoucher, subtotal]);
+
+  const finalTotal = Math.max(0, subtotal - discountAmount);
+
+  const handleApplyVoucher = async () => {
+    const trimmed = voucherCode.trim().toUpperCase();
+    if (!trimmed) return;
+    setIsApplyingVoucher(true);
+    setVoucherError(null);
+    try {
+      const voucher = await bookingService.validateVoucher(trimmed);
+      setAppliedVoucher(voucher);
+      setVoucherCode(voucher.code || trimmed);
+    } catch {
+      setAppliedVoucher(null);
+      setVoucherError(t('staffCounterBooking.voucherInvalid', 'Voucher không hợp lệ hoặc đã hết hạn.'));
+    } finally {
+      setIsApplyingVoucher(false);
+    }
+  };
+
+  const handleRemoveVoucher = () => {
+    setAppliedVoucher(null);
+    setVoucherCode('');
+    setVoucherError(null);
+  };
 
   const loadSeats = async () => {
     const numericShowtimeId = Number(showtimeId);
@@ -150,12 +193,14 @@ export const CounterBooking: React.FC = () => {
         customerName: customerName || undefined,
         customerPhone: customerPhone || undefined,
         userId: memberUser ? memberUser.id : 0,
-        voucherCode: voucherCode || null,
+        voucherCode: (appliedVoucher?.code ?? voucherCode.trim()) || null,
         paymentMethod,
       });
       setResult(booking);
       setSeatMap(null);
       setSelectedSeats([]);
+      setAppliedVoucher(null);
+      setVoucherError(null);
     } catch (err) {
       const e = err as { response?: { data?: { message?: string } } };
       setError(e.response?.data?.message || t('staffCounterBooking.errorCreateBooking', 'Không thể tạo booking tại quầy.'));
@@ -175,6 +220,7 @@ export const CounterBooking: React.FC = () => {
     if (!result) return [];
     const dt = result.startTime ? new Date(result.startTime) : null;
     const title = result.displayTitle || result.movieTitle || result.eventTitle || 'Showtime';
+    const matchedMovie = movies.find((m) => m.id === (result.movieId ?? Number(selectedMovieId)));
     const base = {
       orderId: result.id,
       movieTitle: title,
@@ -185,7 +231,7 @@ export const CounterBooking: React.FC = () => {
       time: dt ? dt.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : '',
       qrCodeData: '',
       status: result.status,
-      posterUrl: '',
+      posterUrl: matchedMovie?.posterUrl || '',
     };
 
     if (result.tickets && result.tickets.length > 0) {
@@ -208,7 +254,7 @@ export const CounterBooking: React.FC = () => {
       qrCodeData: `CINEMA|BK-${result.id}|SEAT:${label}`,
       price: Number(result.finalAmount || 0) / labels.length,
     }));
-  }, [result]);
+  }, [result, movies, selectedMovieId]);
 
   const handlePrintReceipt = async () => {
     if (!result || printableTickets.length === 0) return;
@@ -280,6 +326,8 @@ export const CounterBooking: React.FC = () => {
                     setShowtimeId(e.target.value);
                     setSeatMap(null);
                     setSelectedSeats([]);
+                    setAppliedVoucher(null);
+                    setVoucherError(null);
                   }}
                   disabled={!selectedMovieId || showtimes.length === 0}
                   className="flex-1 min-w-0 w-full min-h-[44px] rounded-lg border border-outline-variant bg-surface-container px-3 py-2 text-base sm:text-sm text-on-surface outline-none focus:border-primary focus:ring-1 focus:ring-primary disabled:opacity-50 disabled:bg-surface-container-low"
@@ -494,22 +542,82 @@ export const CounterBooking: React.FC = () => {
 
             <label className="block">
               <span className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">{t('staffCounterBooking.voucher', 'Voucher')}</span>
-              <input
-                autoCapitalize="characters"
-                value={voucherCode}
-                onChange={(event) => setVoucherCode(event.target.value.toUpperCase())}
-                className="mt-1 w-full min-h-[44px] rounded-lg border border-outline-variant bg-surface-container px-3 py-2 text-base sm:text-sm uppercase text-on-surface placeholder:text-on-surface-variant/40 outline-none focus:border-primary focus:ring-1 focus:ring-primary"
-                placeholder="WELCOME10"
-              />
+              <div className="mt-1 flex gap-2">
+                <input
+                  autoCapitalize="characters"
+                  value={voucherCode}
+                  onChange={(event) => {
+                    setVoucherCode(event.target.value.toUpperCase());
+                    if (appliedVoucher) setAppliedVoucher(null);
+                    if (voucherError) setVoucherError(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleApplyVoucher();
+                    }
+                  }}
+                  className="flex-1 min-w-0 w-full min-h-[44px] rounded-lg border border-outline-variant bg-surface-container px-3 py-2 text-base sm:text-sm uppercase text-on-surface placeholder:text-on-surface-variant/40 outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                  placeholder="WELCOME10"
+                />
+                {appliedVoucher ? (
+                  <button
+                    type="button"
+                    onClick={handleRemoveVoucher}
+                    aria-label={t('staffCounterBooking.removeVoucher', 'Remove voucher')}
+                    className="rounded-lg bg-surface-container-high px-3 min-h-[44px] text-xs font-bold text-error hover:bg-error-container shrink-0 border border-outline-variant/50 flex items-center gap-1"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    <span>{t('common.remove', 'Remove')}</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleApplyVoucher}
+                    disabled={isApplyingVoucher || !voucherCode.trim()}
+                    className="rounded-lg bg-surface-container-high px-3 min-h-[44px] text-xs font-bold text-on-surface hover:bg-surface-container-highest disabled:opacity-50 shrink-0 border border-outline-variant/50 flex items-center gap-1.5"
+                  >
+                    {isApplyingVoucher ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : t('staffCounterBooking.applyVoucher', 'Apply')}
+                  </button>
+                )}
+              </div>
+              {appliedVoucher && (
+                <p className="mt-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                  {t('staffCounterBooking.voucherApplied', 'Applied {{code}} (-{{discount}})', {
+                    code: appliedVoucher.code,
+                    discount: formatVND(discountAmount),
+                  })}
+                </p>
+              )}
+              {voucherError && (
+                <p className="mt-1.5 text-xs font-medium text-error">{voucherError}</p>
+              )}
             </label>
           </div>
 
-          <div className="mt-6 rounded-xl bg-surface-container-low p-4 border border-outline-variant/30">
+          <div className="mt-6 rounded-xl bg-surface-container-low p-4 border border-outline-variant/30 space-y-1.5">
             <p className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">{t('staffCounterBooking.selected', 'Đã chọn')}</p>
-            <p className="mt-1 text-lg font-extrabold text-on-surface">
+            <p className="text-lg font-extrabold text-on-surface">
               {selectedSeats.map((seat) => seat.label).join(', ') || t('staffCounterBooking.noSeatSelected', 'Chưa chọn ghế')}
             </p>
-            <p className="mt-2 text-sm font-semibold text-primary">{formatVND(subtotal)}</p>
+            {discountAmount > 0 ? (
+              <div className="pt-1 space-y-1 text-xs">
+                <div className="flex justify-between text-on-surface-variant">
+                  <span>{t('staffCounterBooking.subtotal', 'Tạm tính')}</span>
+                  <span>{formatVND(subtotal)}</span>
+                </div>
+                <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-semibold">
+                  <span>{t('staffCounterBooking.discount', 'Giảm giá')}</span>
+                  <span>-{formatVND(discountAmount)}</span>
+                </div>
+                <div className="flex justify-between text-sm font-bold text-primary pt-1 border-t border-outline-variant/30">
+                  <span>{t('staffCounterBooking.total', 'Tổng cộng')}</span>
+                  <span>{formatVND(finalTotal)}</span>
+                </div>
+              </div>
+            ) : (
+              <p className="pt-1 text-sm font-semibold text-primary">{formatVND(subtotal)}</p>
+            )}
           </div>
 
           <button
@@ -531,7 +639,7 @@ export const CounterBooking: React.FC = () => {
               <p className="text-xs text-on-surface-variant truncate">
                 {selectedSeats.map((s) => s.label).join(', ')}
               </p>
-              <p className="text-base font-black text-primary">{formatVND(subtotal)}</p>
+              <p className="text-base font-black text-primary">{formatVND(finalTotal)}</p>
             </div>
             <button
               type="button"

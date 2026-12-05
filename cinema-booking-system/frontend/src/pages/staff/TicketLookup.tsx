@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { CheckCircle, FileText, Loader2, Search } from 'lucide-react';
 import { StaffLayout } from '../../components/staff/StaffLayout';
 import { useStaffValidation } from '../../hooks/useStaffValidation';
+import { useTicketLookup } from '../../hooks/useTicketLookup';
 import { bookingService } from '../../services/bookingService';
 import { staffService } from '../../services/staffService';
 import { PrintableTicket } from '../../components/PrintableTicket';
@@ -14,17 +15,47 @@ export const TicketLookup: React.FC = () => {
   const { t } = useTranslation();
   const { addToast } = useToast();
   const { stats, bookings, isLoading, reload } = useStaffValidation();
+  const {
+    result: lookedUpTicket,
+    isSearching: isLookingUpTicket,
+    error: lookupError,
+    searchTicket,
+    clearResult,
+  } = useTicketLookup();
   const [ticketsToPrint, setTicketsToPrint] = useState<{ tickets: TicketDetails[], bookingId: string } | null>(null);
   const [isProcessing, setIsProcessing] = useState<Record<string, boolean>>({});
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'validated'>('all');
 
+  const trimmedQuery = searchQuery.trim();
+  const isTicketCodeQuery = trimmedQuery.toUpperCase().startsWith('TK-');
+
+  useEffect(() => {
+    if (!isTicketCodeQuery) {
+      clearResult();
+      return;
+    }
+    if (trimmedQuery.length < 5) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      searchTicket(trimmedQuery.toUpperCase());
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [isTicketCodeQuery, trimmedQuery, searchTicket, clearResult]);
+
   const filteredBookings = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return bookings.filter((booking) => {
+    const q = trimmedQuery.toLowerCase();
+    const combined =
+      lookedUpTicket && !bookings.some((b) => b.id === lookedUpTicket.id)
+        ? [lookedUpTicket, ...bookings]
+        : bookings;
+
+    return combined.filter((booking) => {
       if (statusFilter === 'pending' && booking.status !== 'pending') return false;
-      if (statusFilter === 'validated' && booking.status === 'pending') return false;
+      if (statusFilter === 'validated' && booking.status !== 'validated') return false;
       if (!q) return true;
+      if (lookedUpTicket && booking.id === lookedUpTicket.id) return true;
       return (
         booking.id.toLowerCase().includes(q) ||
         booking.customerName.toLowerCase().includes(q) ||
@@ -32,7 +63,7 @@ export const TicketLookup: React.FC = () => {
         booking.showtime.toLowerCase().includes(q)
       );
     });
-  }, [bookings, searchQuery, statusFilter]);
+  }, [bookings, lookedUpTicket, trimmedQuery, statusFilter]);
 
   useEffect(() => {
     if (ticketsToPrint && ticketsToPrint.tickets.length > 0) {
@@ -61,6 +92,9 @@ export const TicketLookup: React.FC = () => {
         }
       }
       await reload();
+      if (bookingId.startsWith('TK-')) {
+        await searchTicket(bookingId);
+      }
       addToast(t('staffTicketLookup.checkInSuccess', 'Check-in completed.'), 'success');
     } catch (e) {
       console.error(e);
@@ -167,39 +201,63 @@ export const TicketLookup: React.FC = () => {
           </div>
 
           {/* Search & Status Filter Bar */}
-          <div className="bg-surface-container-lowest rounded-xl border border-outline-variant/30 p-3 sm:p-4 mb-4 sm:mb-6 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-            <div className="flex-1 flex items-center gap-2 rounded-lg border border-outline-variant/50 bg-surface-container px-3 min-h-[44px]">
-              <Search className="w-4 h-4 text-on-surface-variant shrink-0" />
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={t('staffTicketLookup.searchPlaceholder', 'Search Booking ID, ticket code, customer, or movie...')}
-                className="w-full bg-transparent outline-none text-base sm:text-sm text-on-surface"
-              />
+          <div className="bg-surface-container-lowest rounded-xl border border-outline-variant/30 p-3 sm:p-4 mb-4 sm:mb-6 space-y-2">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+              <div className="flex-1 flex items-center gap-2 rounded-lg border border-outline-variant/50 bg-surface-container px-3 min-h-[44px]">
+                <Search className="w-4 h-4 text-on-surface-variant shrink-0" />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && isTicketCodeQuery) {
+                      e.preventDefault();
+                      searchTicket(trimmedQuery.toUpperCase());
+                    }
+                  }}
+                  placeholder={t('staffTicketLookup.searchPlaceholder', 'Search Booking ID, ticket code, customer, or movie...')}
+                  className="w-full bg-transparent outline-none text-base sm:text-sm text-on-surface"
+                />
+                {isLookingUpTicket && <Loader2 className="w-4 h-4 animate-spin text-primary shrink-0" />}
+                {isTicketCodeQuery && (
+                  <button
+                    type="button"
+                    onClick={() => searchTicket(trimmedQuery.toUpperCase())}
+                    disabled={isLookingUpTicket}
+                    className="px-2.5 py-1 rounded bg-primary text-on-primary text-xs font-bold shrink-0 disabled:opacity-50"
+                  >
+                    {t('staffTicketLookup.lookupBtn', 'Lookup')}
+                  </button>
+                )}
+              </div>
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                {(
+                  [
+                    { id: 'all', label: t('common.all', 'All') },
+                    { id: 'pending', label: t('staffTicketLookup.filterPending', 'Pending') },
+                    { id: 'validated', label: t('staffTicketLookup.filterValidated', 'Validated') },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setStatusFilter(tab.id)}
+                    className={`px-3.5 py-2 min-h-[40px] rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${
+                      statusFilter === tab.id
+                        ? 'bg-primary text-on-primary'
+                        : 'bg-surface-container text-on-surface-variant hover:bg-surface-container-high'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
             </div>
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-              {(
-                [
-                  { id: 'all', label: t('common.all', 'All') },
-                  { id: 'pending', label: t('staffTicketLookup.filterPending', 'Pending') },
-                  { id: 'validated', label: t('staffTicketLookup.filterValidated', 'Validated') },
-                ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setStatusFilter(tab.id)}
-                  className={`px-3.5 py-2 min-h-[40px] rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${
-                    statusFilter === tab.id
-                      ? 'bg-primary text-on-primary'
-                      : 'bg-surface-container text-on-surface-variant hover:bg-surface-container-high'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
+            {isTicketCodeQuery && lookupError && !isLookingUpTicket && (
+              <p className="text-xs text-error font-medium px-1">
+                {t('staffTicketLookup.ticketNotFound', 'No ticket found matching code {{code}}.', { code: trimmedQuery.toUpperCase() })}
+              </p>
+            )}
           </div>
 
           {/* Mobile Cards (< md) */}
@@ -223,7 +281,9 @@ export const TicketLookup: React.FC = () => {
                       className={`px-2 py-1 text-[10px] font-bold uppercase rounded shrink-0 whitespace-nowrap ${
                         booking.status === 'pending'
                           ? 'bg-yellow-100 text-yellow-700'
-                          : 'bg-success-container text-on-success-container'
+                          : booking.status === 'cancelled'
+                            ? 'bg-error-container text-on-error-container'
+                            : 'bg-success-container text-on-success-container'
                       }`}
                     >
                       {booking.status}
@@ -291,7 +351,9 @@ export const TicketLookup: React.FC = () => {
                         <span
                           className={`px-2 py-1 text-[10px] font-bold uppercase rounded whitespace-nowrap ${booking.status === 'pending'
                             ? 'bg-yellow-100 text-yellow-700'
-                            : 'bg-success-container text-on-success-container'
+                            : booking.status === 'cancelled'
+                              ? 'bg-error-container text-on-error-container'
+                              : 'bg-success-container text-on-success-container'
                             }`}
                         >
                           {booking.status}

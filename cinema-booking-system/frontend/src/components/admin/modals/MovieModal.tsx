@@ -86,7 +86,7 @@ export const MovieModal: React.FC<MovieModalProps> = ({ isOpen, onClose, onSubmi
             durationMinutes: '120',
             releaseDate: new Date().toISOString().split('T')[0],
             ageRating: 'PG-13',
-            posterUrl: 'https://images.unsplash.com/photo-1534447677768-be436bb09401?w=800',
+            posterUrl: '',
             trailerUrl: '',
             language: 'English',
             region: 'USA',
@@ -128,7 +128,7 @@ export const MovieModal: React.FC<MovieModalProps> = ({ isOpen, onClose, onSubmi
             durationMinutes: '120',
             releaseDate: new Date().toISOString().split('T')[0],
             ageRating: 'PG-13',
-            posterUrl: 'https://images.unsplash.com/photo-1534447677768-be436bb09401?w=800',
+            posterUrl: '',
             trailerUrl: '',
             language: 'English',
             region: 'USA',
@@ -167,10 +167,8 @@ export const MovieModal: React.FC<MovieModalProps> = ({ isOpen, onClose, onSubmi
       setFormData((prev) => ({ ...prev, posterUrl: url }));
       addToast('Image uploaded successfully', 'success');
     } catch (err: any) {
-      console.warn('Cloudinary upload not configured, using fallback poster', err);
-      const fallbackUrl = 'https://images.unsplash.com/photo-1534447677768-be436bb09401?w=800';
-      setFormData((prev) => ({ ...prev, posterUrl: prev.posterUrl || fallbackUrl }));
-      addToast('Cloudinary chưa cấu hình, đã tự động gán URL poster mẫu.', 'info');
+      console.warn('Cloudinary upload failed', err);
+      addToast(err?.message || 'Image upload failed. Please configure Cloudinary or paste a poster URL.', 'error');
     } finally {
       setIsUploadingPoster(false);
     }
@@ -235,7 +233,7 @@ export const MovieModal: React.FC<MovieModalProps> = ({ isOpen, onClose, onSubmi
 
     const finalDuration = Number(formData.durationMinutes) > 0 ? Number(formData.durationMinutes) : 120;
     const finalReleaseDate = formData.releaseDate || new Date().toISOString().split('T')[0];
-    const finalPosterUrl = formData.posterUrl.trim() || 'https://images.unsplash.com/photo-1534447677768-be436bb09401?w=800';
+    const finalPosterUrl = formData.posterUrl.trim();
 
     const finalImdb = formData.imdbRating && !isNaN(Number(formData.imdbRating)) ? Number(formData.imdbRating) : null;
 

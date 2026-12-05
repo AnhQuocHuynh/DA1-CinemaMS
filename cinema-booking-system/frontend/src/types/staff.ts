@@ -12,7 +12,7 @@ export interface StaffBookingListItem {
   time: string;
   showtime: string;
   seats: number;
-  status: 'confirmed' | 'pending' | 'validated';
+  status: 'confirmed' | 'pending' | 'cancelled' | 'validated';
 }
 
 export interface StaffValidationStats {
@@ -24,10 +24,12 @@ export interface StaffValidationStats {
 
 export interface StaffBookingValidation {
   id: string;
+  orderId?: number;
+  seatLabel?: string;
   customerName: string;
   movieTitle: string;
   showtime: string;
-  status: 'pending' | 'validated';
+  status: 'pending' | 'validated' | 'cancelled';
 }
 
 export interface StaffScanResult {

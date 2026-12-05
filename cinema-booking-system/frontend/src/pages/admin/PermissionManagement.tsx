@@ -10,7 +10,19 @@ import { useToast } from '../../contexts/ToastContext';
 
 export const PermissionManagement: React.FC = () => {
   const { t } = useTranslation();
-  const { users, cinemas, isLoading, updateUserRole, assignStaffCinema, deleteUser } = useAdminPermissions();
+  const {
+    users,
+    totalCount,
+    page,
+    pageSize,
+    setPage,
+    setPageSize,
+    cinemas,
+    isLoading,
+    updateUserRole,
+    assignStaffCinema,
+    deleteUser,
+  } = useAdminPermissions();
   const { addToast } = useToast();
 
   const [activeTab, setActiveTab] = useState<'users' | 'cinema-assignment'>('users');
@@ -53,7 +65,10 @@ export const PermissionManagement: React.FC = () => {
     }
   };
 
-  const totalUsers = users.length;
+  const totalUsers = totalCount || users.length;
+  const totalPages = Math.max(1, Math.ceil(totalUsers / pageSize));
+  const startItem = totalUsers === 0 ? 0 : (page - 1) * pageSize + 1;
+  const endItem = Math.min(totalUsers, page * pageSize);
   const staffUsers = useMemo(() => users.filter((user) => user.roles.staff), [users]);
   const activeStaff = staffUsers.length;
   const assignedStaffCount = useMemo(() => staffUsers.filter((u) => u.cinemaId).length, [staffUsers]);
@@ -300,6 +315,51 @@ export const PermissionManagement: React.FC = () => {
                         )}
                       </tbody>
                     </table>
+                  </div>
+                  <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 bg-white border-t border-slate-100 rounded-b-lg text-xs text-slate-600">
+                    <span>
+                      Showing <strong className="text-slate-900">{startItem}–{endItem}</strong> of{' '}
+                      <strong className="text-slate-900">{totalUsers}</strong> users
+                    </span>
+                    <div className="flex items-center gap-3">
+                      <label className="flex items-center gap-1.5">
+                        <span>Rows:</span>
+                        <select
+                          aria-label="Users per page"
+                          value={pageSize}
+                          onChange={(e) => {
+                            setPageSize(Number(e.target.value));
+                            setPage(1);
+                          }}
+                          className="bg-slate-50 border border-slate-200 rounded px-2 py-1 text-xs font-semibold text-slate-800"
+                        >
+                          <option value={10}>10</option>
+                          <option value={20}>20</option>
+                          <option value={50}>50</option>
+                        </select>
+                      </label>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setPage((p) => Math.max(1, p - 1))}
+                          disabled={page <= 1}
+                          className="px-3 py-1 rounded border border-slate-200 font-semibold hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
+                          Previous
+                        </button>
+                        <span className="px-2 font-semibold text-slate-700">
+                          {page} / {totalPages}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                          disabled={page >= totalPages}
+                          className="px-3 py-1 rounded border border-slate-200 font-semibold hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
+                          Next
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 </section>
               ) : (
