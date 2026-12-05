@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next';
 export const AdminSettings: React.FC = () => {
   const { t } = useTranslation();
   return (
-    <AdminLayout>
+    <AdminLayout activeItemId="settings">
       <AdminTopBar
         title={t('adminSettings.console', 'Admin Console')}
         searchPlaceholder={t('adminSettings.search', 'Search operations, venues, or reports...')}
