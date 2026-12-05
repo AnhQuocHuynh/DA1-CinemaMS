@@ -1,38 +1,42 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { adminService } from '../services/adminService';
 import { cinemaService, CinemaResponse } from '../services/cinemaService';
-import { AdminPermissionRule, AdminUserPermission } from '../types/admin';
+import { AdminUserPermission } from '../types/admin';
 
 export const useAdminPermissions = () => {
   const [users, setUsers] = useState<AdminUserPermission[]>([]);
-  const [rules, setRules] = useState<AdminPermissionRule[]>([]);
+  const [totalCount, setTotalCount] = useState(0);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
   const [cinemas, setCinemas] = useState<CinemaResponse[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
-  const loadPermissions = async () => {
-    setIsLoading(true);
-    try {
-      const [userData, ruleData, cinemaData] = await Promise.all([
-        adminService.getUserPermissions(),
-        adminService.getPermissionRules(),
-        cinemaService.getCinemas().catch((err) => {
-          console.warn('Failed to load cinemas:', err);
-          return [];
-        }),
-      ]);
-      setUsers(userData);
-      setRules(ruleData);
-      setCinemas(cinemaData);
-    } catch (error) {
-      console.error('Failed to load permission data:', error);
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  const loadPermissions = useCallback(
+    async (targetPage: number = page, targetPageSize: number = pageSize) => {
+      setIsLoading(true);
+      try {
+        const [pagedUsers, cinemaData] = await Promise.all([
+          adminService.getUserPermissions(targetPage, targetPageSize),
+          cinemaService.getCinemas().catch((err) => {
+            console.warn('Failed to load cinemas:', err);
+            return [];
+          }),
+        ]);
+        setUsers(pagedUsers.items);
+        setTotalCount(pagedUsers.totalCount);
+        setCinemas(cinemaData);
+      } catch (error) {
+        console.error('Failed to load permission data:', error);
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [page, pageSize]
+  );
 
   useEffect(() => {
-    loadPermissions();
-  }, []);
+    loadPermissions(page, pageSize);
+  }, [loadPermissions, page, pageSize]);
 
   /**
    * Derives the single role name from the boolean roles map and calls the
@@ -42,7 +46,7 @@ export const useAdminPermissions = () => {
     const newRole =
       Object.entries(data.roles).find(([, v]) => v)?.[0]?.toUpperCase() ?? 'CUSTOMER';
     await adminService.updateUserRole(id, newRole);
-    await loadPermissions();
+    await loadPermissions(page, pageSize);
   };
 
   /**
@@ -50,7 +54,7 @@ export const useAdminPermissions = () => {
    */
   const assignStaffCinema = async (id: string | number, cinemaId: number | null) => {
     await adminService.assignStaffCinema(id, cinemaId);
-    await loadPermissions();
+    await loadPermissions(page, pageSize);
   };
 
   /**
@@ -58,8 +62,21 @@ export const useAdminPermissions = () => {
    */
   const deleteUser = async (id: string | number) => {
     await adminService.deleteUser(id);
-    await loadPermissions();
+    await loadPermissions(page, pageSize);
   };
 
-  return { users, rules, cinemas, isLoading, refetchUsers: loadPermissions, updateUserRole, assignStaffCinema, deleteUser };
+  return {
+    users,
+    totalCount,
+    page,
+    pageSize,
+    setPage,
+    setPageSize,
+    cinemas,
+    isLoading,
+    refetchUsers: () => loadPermissions(page, pageSize),
+    updateUserRole,
+    assignStaffCinema,
+    deleteUser,
+  };
 };

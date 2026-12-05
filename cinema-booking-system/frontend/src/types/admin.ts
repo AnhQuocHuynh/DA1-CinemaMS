@@ -41,17 +41,6 @@ export interface AdminMovieListItem {
   rating?: number;
 }
 
-export interface AdminShowtimeItem {
-  id: string;
-  movieTitle: string;
-  genre: string;
-  duration: string;
-  hall: string;
-  date: string;
-  time: string;
-  posterUrl: string;
-}
-
 export interface AdminRoom {
   id: string;
   name: string;
@@ -91,20 +80,13 @@ export interface AdminUserPermission {
   gender?: string;
   dateOfBirth?: string;
   status: 'active' | 'on-leave' | 'deactivated';
-  lastActivity: string;
+  lastActivity?: string;
   roles: {
     customer: boolean;
     staff: boolean;
     admin: boolean;
   };
   cinemaId?: number | null;
-}
-
-export interface AdminPermissionRule {
-  id: string;
-  title: string;
-  description: string;
-  tags: string[];
 }
 
 // ─── Backend response shapes ────────────────────────────────────────────────

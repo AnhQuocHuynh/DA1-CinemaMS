@@ -3,7 +3,6 @@ import {
   AdminDashboardOverview,
   AdminLiveSale,
   AdminMovieListItem,
-  AdminPermissionRule,
   AdminPopularMovie,
   AdminRevenuePoint,
   AdminTheater,
@@ -12,21 +11,11 @@ import {
   PagedResult,
   UserDto,
 } from '../types/admin';
+import { formatVND } from '../utils/formatters';
 
 // Admin Service
 export const adminService = {
   // Dashboard Stats
-  getDashboardStats: async () => {
-    console.log('[ADMIN] Fetching dashboard stats...');
-    const overview = await adminService.getDashboardOverview();
-    return {
-      totalBookings: overview.totalBookings || 0,
-      totalRevenue: overview.totalRevenue,
-      activeUsers: overview.activeUsers || 0,
-      totalMovies: overview.totalMovies || 0,
-    };
-  },
-
   getDashboardOverview: async (): Promise<AdminDashboardOverview> => {
     console.log('[ADMIN] Fetching dashboard overview...');
     const response = await apiClient.get<{ success: boolean; data: AdminDashboardOverview }>('/admin/dashboard/overview');
@@ -54,9 +43,11 @@ export const adminService = {
     }));
   },
 
-  getLiveSales: async (): Promise<AdminLiveSale[]> => {
+  getLiveSales: async (limit: number = 5): Promise<AdminLiveSale[]> => {
     console.log('[ADMIN] Fetching live sales...');
-    const response = await apiClient.get<{ success: boolean; data: AdminLiveSale[] }>('/admin/dashboard/live-sales?limit=5');
+    const response = await apiClient.get<{ success: boolean; data: AdminLiveSale[] }>(
+      `/admin/dashboard/live-sales?limit=${limit}`
+    );
     return response.data.data.map((sale) => ({
       ...sale,
       tickets: Number(sale.tickets || 0),
@@ -103,24 +94,6 @@ export const adminService = {
     console.log(`🎬 [ADMIN] Deleting movie ${id}...`);
     const response = await apiClient.delete<{ success: boolean; data: any }>(`/movies/${id}`);
     return response.data.data;
-  },
-
-  // ── Schedules (Skipped/Mocked) ─────────────────────────────────────────────
-  getShowtimeSchedules: async () => {
-    console.warn('🗓️ [ADMIN] Fetching showtime schedules (Mock). BE endpoint missing. (See analytics/notification service for related data)');
-    const mockSchedules = [
-      {
-        id: 'show-1',
-        movieTitle: 'Neon Horizon: Part II',
-        genre: 'Sci-Fi',
-        duration: '2h 15m',
-        hall: 'IMAX Theater 01',
-        date: 'Oct 24, 2023',
-        time: '19:30',
-        posterUrl: 'https://via.placeholder.com/120x160?text=Neon',
-      },
-    ];
-    return mockSchedules;
   },
 
   // ── Theaters (CRUD) ────────────────────────────────────────────────────────
@@ -195,24 +168,6 @@ export const adminService = {
     return response.data.data;
   },
 
-  // ── Pricing (Skipped/Mocked) ───────────────────────────────────────────────
-  getPricingOverview: async () => {
-    console.warn('💳 [ADMIN] Fetching pricing overview (Mock). BE endpoint missing. (See analytics/notification service for related data)');
-    const mockPricing = {
-      baseRate: 14.5,
-      tiers: [
-        {
-          id: 'tier-1',
-          title: 'Weekend Premium',
-          description: 'Applied Fri 6PM to Sun 11PM',
-          value: '+ $3.50',
-          badge: 'WEEKEND PREMIUM',
-        },
-      ],
-    };
-    return mockPricing;
-  },
-
   // ── Vouchers ───────────────────────────────────────────────────────────────
   getVouchers: async (): Promise<AdminVoucher[]> => {
     console.log('🎟️ [ADMIN] Fetching vouchers...');
@@ -221,7 +176,10 @@ export const adminService = {
     return response.data.map(v => ({
       id: String(v.id),
       code: v.code,
-      discount: v.discountType === 'PERCENTAGE' ? `${v.discountValue}% OFF` : `$${v.discountValue} Flat`,
+      discount:
+        v.discountType === 'PERCENTAGE'
+          ? `${v.discountValue}% OFF`
+          : `${formatVND(Number(v.discountValue || 0))} OFF`,
       expiry: v.validUntil ? new Date(v.validUntil).toLocaleDateString() : 'No Expiry',
       usageUsed: v.usedCount || 0,
       usageLimit: v.usageLimit || null,
@@ -248,21 +206,16 @@ export const adminService = {
   },
 
   // ── User Management ────────────────────────────────────────────────────────
-  getUserManagement: async () => {
-    console.log('👥 [ADMIN] Fetching users for management...');
-    const response = await apiClient.get<{ success: boolean; data: PagedResult<UserDto> }>('/users');
-    return response.data.data.items.map((u: UserDto) => ({
-      id: u.id,
-      email: u.email,
-      role: u.roles && u.roles.length > 0 ? u.roles[0] : 'CUSTOMER',
-      bookings: Math.floor(Math.random() * 10) // Mock booking count
-    }));
-  },
-
-  getUserPermissions: async (): Promise<AdminUserPermission[]> => {
+  getUserPermissions: async (
+    page: number = 1,
+    pageSize: number = 20
+  ): Promise<PagedResult<AdminUserPermission>> => {
     console.log('🧑‍💼 [ADMIN] Fetching user permissions...');
-    const response = await apiClient.get<{ success: boolean; data: PagedResult<UserDto> }>('/users');
-    return response.data.data.items.map((u: UserDto) => ({
+    const response = await apiClient.get<{ success: boolean; data: PagedResult<UserDto> }>('/users', {
+      params: { page, pageSize },
+    });
+    const paged = response.data.data;
+    const items: AdminUserPermission[] = (paged?.items ?? []).map((u: UserDto) => ({
       id: String(u.id),
       name: u.fullName || u.email.split('@')[0],
       email: u.email,
@@ -270,7 +223,6 @@ export const adminService = {
       gender: u.gender,
       dateOfBirth: u.dateOfBirth,
       status: u.active ? 'active' : 'deactivated',
-      lastActivity: 'Unknown',
       roles: {
         customer: u.roles?.includes('CUSTOMER') ?? false,
         staff: u.roles?.includes('STAFF') ?? false,
@@ -278,6 +230,13 @@ export const adminService = {
       },
       cinemaId: u.cinemaId ?? null,
     }));
+
+    return {
+      items,
+      totalCount: paged?.totalCount ?? items.length,
+      page: paged?.page ?? page,
+      pageSize: paged?.pageSize ?? pageSize,
+    };
   },
 
   /**
@@ -310,18 +269,5 @@ export const adminService = {
   deleteUser: async (id: string | number) => {
     console.warn(`🧑‍💼 [ADMIN] deleteUser(${id}) is NOT implemented — this is a deliberate mock.`);
     return { success: true };
-  },
-
-  getPermissionRules: async (): Promise<AdminPermissionRule[]> => {
-    console.warn('🧩 [ADMIN] Fetching permission rules (Mock). BE endpoint missing. (See analytics/notification service for related data)');
-    const mockRules: AdminPermissionRule[] = [
-      {
-        id: 'rule-1',
-        title: 'Manage Financial Reports',
-        description: 'Allows access to revenue, tax, and payout data.',
-        tags: ['Admin Only'],
-      },
-    ];
-    return mockRules;
   },
 };
