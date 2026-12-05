@@ -3,7 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import { BrowserQRCodeReader, IScannerControls } from '@zxing/browser';
 import { Flashlight, Keyboard, RefreshCw, X } from 'lucide-react';
 import { StaffScanResult } from '../../types/staff';
-import { bookingService } from '../../services/bookingService';
+import { staffService } from '../../services/staffService';
+import { userService } from '../../services/userService';
+import { cinemaService } from '../../services/cinemaService';
 import { useTranslation } from 'react-i18next';
 
 interface RecentScanItem {
@@ -14,7 +16,7 @@ interface RecentScanItem {
 }
 
 export const QRChecker: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const readerRef = useRef<BrowserQRCodeReader | null>(null);
@@ -29,6 +31,39 @@ export const QRChecker: React.FC = () => {
   const [manualCode, setManualCode] = useState('');
   const [isManualSubmitting, setIsManualSubmitting] = useState(false);
   const [recentScans, setRecentScans] = useState<RecentScanItem[]>([]);
+  const [headerSubtitle, setHeaderSubtitle] = useState(() =>
+    t('staffQRChecker.ticketScanner', 'Ticket Scanner')
+  );
+
+  useEffect(() => {
+    let active = true;
+    const loadBranchContext = async () => {
+      const [profile, cinemas] = await Promise.all([
+        userService.getMyProfile().catch(() => null),
+        cinemaService.getCinemas().catch(() => []),
+      ]);
+      if (!active) return;
+      const dateStr = new Date().toLocaleDateString(i18n.language === 'vi' ? 'vi-VN' : 'en-US', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+      });
+      const cinemaName = profile?.cinemaId
+        ? cinemas.find((c) => c.id === profile.cinemaId)?.name
+        : undefined;
+      const isAdmin = profile?.roles?.some((r) => r.toUpperCase() === 'ADMIN');
+      const prefix = cinemaName
+        ? cinemaName
+        : isAdmin
+          ? t('staffQRChecker.allCinemas', 'All Cinemas')
+          : t('staffQRChecker.ticketScanner', 'Ticket Scanner');
+      setHeaderSubtitle(`${prefix} • ${dateStr}`);
+    };
+    loadBranchContext();
+    return () => {
+      active = false;
+    };
+  }, [i18n.language, t]);
 
   const pushRecentScan = (code: string, status: 'valid' | 'invalid', label: string) => {
     const time = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
@@ -62,19 +97,21 @@ export const QRChecker: React.FC = () => {
     }
 
     const ticketCode = parts[1];
-    const seatLabel = parts.length >= 3 ? parts[2].replace('SEAT:', '') : ticketCode;
+    const fallbackSeatLabel = parts.length >= 3 ? parts[2].replace('SEAT:', '') : ticketCode;
 
-    bookingService
-      .checkInTicket(ticketCode)
-      .then(() => {
+    staffService
+      .scanTicket(ticketCode)
+      .then((res) => {
         console.log('✅ [STAFF] Check-in ticket:', ticketCode);
-        setScanResult({ status: 'valid', seatLabel, ticketType: 'QR' });
-        pushRecentScan(ticketCode, 'valid', seatLabel);
+        const seatLabel = res.seatLabel || fallbackSeatLabel;
+        const ticketType = res.ticketType || 'QR';
+        setScanResult({ status: res.status, seatLabel, ticketType });
+        pushRecentScan(ticketCode, res.status === 'valid' ? 'valid' : 'invalid', seatLabel);
       })
       .catch((error) => {
         console.error('Failed to check in:', error);
-        setScanResult({ status: 'invalid', seatLabel, ticketType: 'QR' });
-        pushRecentScan(ticketCode, 'invalid', seatLabel);
+        setScanResult({ status: 'invalid', seatLabel: fallbackSeatLabel, ticketType: 'QR' });
+        pushRecentScan(ticketCode, 'invalid', fallbackSeatLabel);
         const e = error as { response?: { data?: { message?: string } } };
         setErrorMessage(e.response?.data?.message || t('staffQRChecker.errorCheckIn', 'Lỗi khi check-in'));
       })
@@ -193,9 +230,11 @@ export const QRChecker: React.FC = () => {
     setErrorMessage(null);
     stopScanner();
     try {
-      await bookingService.checkInTicket(code);
-      setScanResult({ status: 'valid', seatLabel: code, ticketType: 'MANUAL' });
-      pushRecentScan(code, 'valid', code);
+      const res = await staffService.scanTicket(code);
+      const seatLabel = res.seatLabel || code;
+      const ticketType = res.ticketType || 'MANUAL';
+      setScanResult({ status: res.status, seatLabel, ticketType });
+      pushRecentScan(code, res.status === 'valid' ? 'valid' : 'invalid', seatLabel);
       setShowManualSheet(false);
       setManualCode('');
     } catch (error) {
@@ -222,7 +261,7 @@ export const QRChecker: React.FC = () => {
               {t('staffQRChecker.title', 'Scan Tickets')}
             </h1>
             <p className="text-inverse-on-surface text-xs sm:text-sm font-medium mt-1 uppercase tracking-widest truncate">
-              {t('staffQRChecker.subtitle', 'Cinema 04 • Evening Show')}
+              {headerSubtitle}
             </p>
           </div>
           <button
