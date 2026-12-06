@@ -100,6 +100,11 @@ public class DefaultDashboardAnalyticsService implements DashboardAnalyticsServi
             .toList();
     }
 
+    @Override
+    public Map<String, Long> getMovieBookingCounts() {
+        return readModelRepository.movieBookingCounts();
+    }
+
     private DateRange resolveRange(LocalDate from, LocalDate to) {
         LocalDate end = to != null ? to : LocalDate.now();
         LocalDate start = from != null ? from : end.minusDays(29);

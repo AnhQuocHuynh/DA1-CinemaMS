@@ -42,4 +42,12 @@ class DashboardControllerTest {
             .andExpect(jsonPath("$.data[0].orders").value(0))
             .andExpect(jsonPath("$.data[0].tickets").value(0));
     }
+
+    @Test
+    void movieBookingCountsReturnsEnvelopeMap() throws Exception {
+        mockMvc.perform(get("/api/admin/dashboard/movie-booking-counts"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.success").value(true))
+            .andExpect(jsonPath("$.data").isMap());
+    }
 }
