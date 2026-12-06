@@ -29,4 +29,7 @@ public interface IKeycloakAdminClient
 
     /// <summary>Sets a user attribute in Keycloak (e.g. cinema_id).</summary>
     Task SetUserAttributeAsync(string keycloakId, string attributeName, string attributeValue, CancellationToken ct = default);
+
+    /// <summary>Deletes a user from Keycloak.</summary>
+    Task DeleteUserAsync(string keycloakId, CancellationToken ct = default);
 }

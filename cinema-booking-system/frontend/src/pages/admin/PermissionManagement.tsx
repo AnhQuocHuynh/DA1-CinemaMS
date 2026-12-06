@@ -39,8 +39,17 @@ export const PermissionManagement: React.FC = () => {
   };
 
   const handleDeleteClick = async (id: string | number) => {
-    if (window.confirm(t('adminPermissions.deleteConfirm', 'Are you sure you want to delete this user? This action cannot be undone.'))) {
+    if (!window.confirm(t('adminPermissions.deleteConfirm', 'Are you sure you want to delete this user? This action cannot be undone.'))) {
+      return;
+    }
+    try {
       await deleteUser(id);
+      addToast(t('adminPermissions.deleteSuccess', 'User deleted successfully.'), 'success');
+    } catch (err: any) {
+      addToast(
+        err?.response?.data?.message || err?.message || t('adminPermissions.deleteError', 'Failed to delete user.'),
+        'error'
+      );
     }
   };
 
@@ -303,7 +312,8 @@ export const PermissionManagement: React.FC = () => {
                                     </button>
                                     <button
                                       onClick={() => handleDeleteClick(user.id)}
-                                      className="px-3 py-1 text-slate-400 hover:text-error text-[10px] uppercase font-bold tracking-widest rounded transition-colors"
+                                      disabled={user.status === 'deactivated'}
+                                      className="px-3 py-1 text-slate-400 hover:text-error text-[10px] uppercase font-bold tracking-widest rounded transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                                     >
                                       Delete
                                     </button>

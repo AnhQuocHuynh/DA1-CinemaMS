@@ -57,9 +57,6 @@ export const useAdminPermissions = () => {
     await loadPermissions(page, pageSize);
   };
 
-  /**
-   * @todo NOT IMPLEMENTED — see adminService.deleteUser for details.
-   */
   const deleteUser = async (id: string | number) => {
     await adminService.deleteUser(id);
     await loadPermissions(page, pageSize);

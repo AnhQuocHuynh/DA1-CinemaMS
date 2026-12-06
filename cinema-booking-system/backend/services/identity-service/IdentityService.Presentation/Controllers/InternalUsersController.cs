@@ -67,4 +67,16 @@ public class InternalUsersController : ControllerBase
         var scope = new CinemaScopeDto(realmRole, cinemaIds);
         return Ok(ApiResponse<CinemaScopeDto>.Ok(scope));
     }
+
+    public record BatchUserIdsRequest(IReadOnlyCollection<long> Ids);
+
+    [HttpPost("batch")]
+    [AllowAnonymous]
+    [ApiExplorerSettings(IgnoreApi = true)]
+    public async Task<IActionResult> GetUsersBatch([FromBody] BatchUserIdsRequest? request)
+    {
+        var ids = request?.Ids ?? Array.Empty<long>();
+        var users = await _mediator.Send(new GetUsersByIdsInternalQuery(ids));
+        return Ok(ApiResponse<IReadOnlyList<UserSummaryDto>>.Ok(users));
+    }
 }
