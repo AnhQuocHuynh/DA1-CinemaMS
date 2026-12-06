@@ -1,25 +1,66 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useToast } from '../../../contexts/ToastContext';
+import { AdminVoucher } from '../../../types/admin';
+
+const pad = (n: number) => String(n).padStart(2, '0');
+const toDateTimeLocal = (iso?: string | null) => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
 
 interface VoucherModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSubmit: (data: any) => Promise<void>;
+  initialData?: AdminVoucher | null;
 }
 
-export const VoucherModal: React.FC<VoucherModalProps> = ({ isOpen, onClose, onSubmit }) => {
+const emptyFormData = {
+  code: '',
+  discountType: 'PERCENTAGE',
+  discountValue: '',
+  maxDiscountAmount: '',
+  validFrom: '',
+  validUntil: '',
+  usageLimit: '',
+  active: true,
+};
+
+export const VoucherModal: React.FC<VoucherModalProps> = ({ isOpen, onClose, onSubmit, initialData }) => {
   const { addToast } = useToast();
-  const [formData, setFormData] = useState({
-    code: '',
-    discountType: 'PERCENTAGE',
-    discountValue: '',
-    maxDiscountAmount: '',
-    validFrom: '',
-    validUntil: '',
-    usageLimit: '',
-    active: true,
-  });
+  const [formData, setFormData] = useState(emptyFormData);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const isEditing = Boolean(initialData);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    if (initialData) {
+      setFormData({
+        code: initialData.code || '',
+        discountType: initialData.discountType || 'PERCENTAGE',
+        discountValue:
+          initialData.discountValue !== undefined && initialData.discountValue !== null
+            ? String(initialData.discountValue)
+            : '',
+        maxDiscountAmount:
+          initialData.maxDiscountAmount !== undefined && initialData.maxDiscountAmount !== null
+            ? String(initialData.maxDiscountAmount)
+            : '',
+        validFrom: toDateTimeLocal(initialData.validFrom),
+        validUntil: toDateTimeLocal(initialData.validUntil),
+        usageLimit:
+          initialData.usageLimit !== undefined && initialData.usageLimit !== null
+            ? String(initialData.usageLimit)
+            : '',
+        active: initialData.status === 'active',
+      });
+    } else {
+      setFormData(emptyFormData);
+    }
+  }, [initialData, isOpen]);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { name, value, type } = e.target;
@@ -37,23 +78,25 @@ export const VoucherModal: React.FC<VoucherModalProps> = ({ isOpen, onClose, onS
     setIsSubmitting(true);
     try {
       await onSubmit({
-        code: formData.code.toUpperCase(),
+        code: formData.code.trim().toUpperCase(),
         discountType: formData.discountType,
         discountValue: parseFloat(formData.discountValue),
         maxDiscountAmount: formData.maxDiscountAmount ? parseFloat(formData.maxDiscountAmount) : null,
-        usageLimit: formData.usageLimit ? parseInt(formData.usageLimit) : null,
+        usageLimit: formData.usageLimit ? parseInt(formData.usageLimit, 10) : null,
         validFrom: formData.validFrom ? new Date(formData.validFrom).toISOString() : null,
         validUntil: formData.validUntil ? new Date(formData.validUntil).toISOString() : null,
         active: formData.active,
       });
-      addToast('Voucher successfully created!', 'success');
-      setFormData({ 
-        code: '', discountType: 'PERCENTAGE', discountValue: '', maxDiscountAmount: '', 
-        validFrom: '', validUntil: '', usageLimit: '', active: true 
-      });
+      addToast(isEditing ? 'Voucher successfully updated!' : 'Voucher successfully created!', 'success');
+      setFormData(emptyFormData);
       onClose();
     } catch (err: any) {
-      addToast(err?.message || 'Failed to create voucher', 'error');
+      addToast(
+        err?.response?.data?.message ||
+          err?.message ||
+          (isEditing ? 'Failed to update voucher' : 'Failed to create voucher'),
+        'error'
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -65,7 +108,7 @@ export const VoucherModal: React.FC<VoucherModalProps> = ({ isOpen, onClose, onS
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-fade-in">
       <div className="bg-surface-container-lowest w-full max-w-md rounded-2xl shadow-2xl overflow-hidden flex flex-col">
         <div className="px-6 py-4 border-b border-surface-container flex items-center justify-between bg-surface-container-low/50">
-          <h2 className="text-xl font-bold text-on-surface">Create Voucher</h2>
+          <h2 className="text-xl font-bold text-on-surface">{isEditing ? 'Edit Voucher' : 'Create Voucher'}</h2>
           <button onClick={onClose} className="text-on-surface-variant hover:text-error p-1 rounded-md">✕</button>
         </div>
         
@@ -131,7 +174,13 @@ export const VoucherModal: React.FC<VoucherModalProps> = ({ isOpen, onClose, onS
         <div className="px-6 py-4 border-t border-surface-container bg-surface-container-lowest flex justify-end gap-3">
           <button type="button" onClick={onClose} disabled={isSubmitting} className="px-4 py-2 rounded-lg font-bold text-sm text-on-surface-variant hover:bg-surface-container">Cancel</button>
           <button type="submit" form="voucher-form" disabled={isSubmitting} className="px-6 py-2 rounded-lg font-bold text-sm bg-primary text-on-primary hover:opacity-90">
-            {isSubmitting ? 'Creating...' : 'Create Voucher'}
+            {isSubmitting
+              ? isEditing
+                ? 'Saving...'
+                : 'Creating...'
+              : isEditing
+                ? 'Save Changes'
+                : 'Create Voucher'}
           </button>
         </div>
       </div>

@@ -27,10 +27,15 @@ export const useAdminPricing = () => {
     await loadPricing();
   };
 
+  const updateVoucher = async (id: number | string, data: any) => {
+    await adminService.updateVoucher(id, data);
+    await loadPricing();
+  };
+
   const deleteVoucher = async (id: number | string) => {
     await adminService.deleteVoucher(id);
     await loadPricing();
   };
 
-  return { vouchers, isLoading, refetchPricing: loadPricing, addVoucher, deleteVoucher };
+  return { vouchers, isLoading, refetchPricing: loadPricing, addVoucher, updateVoucher, deleteVoucher };
 };
