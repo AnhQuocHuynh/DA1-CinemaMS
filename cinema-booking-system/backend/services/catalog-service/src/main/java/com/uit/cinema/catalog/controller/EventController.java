@@ -1,6 +1,7 @@
 package com.uit.cinema.catalog.controller;
 
 import com.uit.cinema.catalog.dto.request.EventRequest;
+import com.uit.cinema.catalog.dto.request.EventUpdateRequest;
 import com.uit.cinema.catalog.dto.response.EventResponse;
 import com.uit.cinema.catalog.service.EventService;
 import com.uit.cinema.core.dto.response.ApiResponse;
@@ -43,6 +44,15 @@ public class EventController {
     public ResponseEntity<ApiResponse<EventResponse>> createEvent(@Valid @RequestBody EventRequest request) {
         EventResponse event = eventService.createEvent(request);
         return ResponseEntity.ok(ApiResponse.success(event, "Tạo sự kiện mới thành công"));
+    }
+
+    @PutMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<EventResponse>> updateEvent(
+            @PathVariable Long id,
+            @Valid @RequestBody EventUpdateRequest request) {
+        EventResponse event = eventService.updateEvent(id, request);
+        return ResponseEntity.ok(ApiResponse.success(event, "Cập nhật sự kiện thành công"));
     }
 
     @DeleteMapping("/{id}")

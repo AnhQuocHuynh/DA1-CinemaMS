@@ -31,6 +31,16 @@ export const useAdminEvents = () => {
     }
   };
 
+  const updateEvent = async (id: number, data: any) => {
+    try {
+      await eventService.updateEvent(id, data);
+      await fetchEvents();
+    } catch (error) {
+      console.error('Failed to update event:', error);
+      throw error;
+    }
+  };
+
   const deleteEvent = async (id: number) => {
     try {
       await eventService.deleteEvent(id);
@@ -40,5 +50,5 @@ export const useAdminEvents = () => {
     }
   };
 
-  return { events, isLoading, addEvent, deleteEvent, refresh: fetchEvents };
+  return { events, isLoading, addEvent, updateEvent, deleteEvent, refresh: fetchEvents };
 };

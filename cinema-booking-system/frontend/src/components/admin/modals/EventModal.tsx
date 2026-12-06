@@ -103,17 +103,28 @@ export const EventModal: React.FC<EventModalProps> = ({
     e.preventDefault();
     const startDt = new Date(formData.startTime);
     const endDt = new Date(startDt.getTime() + (duration.hours * 60 * 60 * 1000) + (duration.minutes * 60 * 1000));
-    
-    
+
     try {
-      await onSubmit({
-        ...formData,
-        roomId: Number(formData.roomId),
-        basePrice: Number(formData.basePrice),
+      const basePayload = {
+        name: formData.name,
+        description: formData.description,
+        venue: formData.venue,
+        imageUrl: formData.imageUrl,
+        active: formData.active,
         // Backend uses LocalDateTime (no zone): send local wall-clock time, not UTC ("Z").
         startTime: toLocalIso(startDt),
         endTime: toLocalIso(endDt),
-      });
+      };
+
+      await onSubmit(
+        initialData
+          ? basePayload
+          : {
+              ...basePayload,
+              roomId: Number(formData.roomId),
+              basePrice: Number(formData.basePrice),
+            }
+      );
       onClose();
     } catch (err: any) {
       const code = err?.response?.data?.code ?? err?.response?.data?.errorCode;
@@ -121,7 +132,9 @@ export const EventModal: React.FC<EventModalProps> = ({
         err?.response?.data?.message ||
         (code === 'EVENT_SHOWTIME_SYNC_FAILED'
           ? 'The room is not available for this time (conflicts with another showtime or rental).'
-          : 'Failed to create event.');
+          : initialData
+            ? 'Failed to update event.'
+            : 'Failed to create event.');
       addToast(message, 'error');
     }
   };
@@ -203,45 +216,60 @@ export const EventModal: React.FC<EventModalProps> = ({
                 </div>
               </div>
 
-              <div className="md:col-span-1">
-                <label className="block text-sm font-semibold text-on-surface-variant mb-2">Venue (Room)</label>
-                <select
-                  required
-                  value={formData.roomId}
-                  onChange={(e) => {
-                    const roomId = e.target.value;
-                    const theater = theaters.find(t => t.rooms.some(r => r.id === roomId));
-                    const room = theater?.rooms.find(r => r.id === roomId);
-                    const venueStr = theater && room ? `${theater.name} - ${room.name}` : '';
-                    setFormData({ ...formData, roomId, venue: venueStr });
-                  }}
-                  className="w-full px-4 py-2 border border-outline rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                >
-                  <option value="" disabled>Select a room</option>
-                  {theaters.map((theater) => (
-                    <optgroup key={theater.id} label={theater.name}>
-                      {theater.rooms.map((room) => (
-                        <option key={room.id} value={room.id}>
-                          {room.name}
-                        </option>
+              {initialData ? (
+                <div className="md:col-span-2">
+                  <label className="block text-sm font-semibold text-on-surface-variant mb-2">Venue</label>
+                  <input
+                    type="text"
+                    value={formData.venue}
+                    onChange={(e) => setFormData({ ...formData, venue: e.target.value })}
+                    className="w-full px-4 py-2 border border-outline rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                    placeholder="e.g. Cinema 1 - Hall A"
+                  />
+                </div>
+              ) : (
+                <>
+                  <div className="md:col-span-1">
+                    <label className="block text-sm font-semibold text-on-surface-variant mb-2">Venue (Room)</label>
+                    <select
+                      required
+                      value={formData.roomId}
+                      onChange={(e) => {
+                        const roomId = e.target.value;
+                        const theater = theaters.find(t => t.rooms.some(r => r.id === roomId));
+                        const room = theater?.rooms.find(r => r.id === roomId);
+                        const venueStr = theater && room ? `${theater.name} - ${room.name}` : '';
+                        setFormData({ ...formData, roomId, venue: venueStr });
+                      }}
+                      className="w-full px-4 py-2 border border-outline rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                    >
+                      <option value="" disabled>Select a room</option>
+                      {theaters.map((theater) => (
+                        <optgroup key={theater.id} label={theater.name}>
+                          {theater.rooms.map((room) => (
+                            <option key={room.id} value={room.id}>
+                              {room.name}
+                            </option>
+                          ))}
+                        </optgroup>
                       ))}
-                    </optgroup>
-                  ))}
-                </select>
-              </div>
+                    </select>
+                  </div>
 
-              <div className="md:col-span-1">
-                <label className="block text-sm font-semibold text-on-surface-variant mb-2">Base Price (VND)</label>
-                <input
-                  required
-                  type="number"
-                  min="0"
-                  step="1000"
-                  value={formData.basePrice}
-                  onChange={(e) => setFormData({ ...formData, basePrice: e.target.value })}
-                  className="w-full px-4 py-2 border border-outline rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                />
-              </div>
+                  <div className="md:col-span-1">
+                    <label className="block text-sm font-semibold text-on-surface-variant mb-2">Base Price (VND)</label>
+                    <input
+                      required
+                      type="number"
+                      min="0"
+                      step="1000"
+                      value={formData.basePrice}
+                      onChange={(e) => setFormData({ ...formData, basePrice: e.target.value })}
+                      className="w-full px-4 py-2 border border-outline rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                    />
+                  </div>
+                </>
+              )}
 
               <div className="md:col-span-2">
                 <label className="block text-sm font-semibold text-on-surface-variant mb-2">Image URL</label>

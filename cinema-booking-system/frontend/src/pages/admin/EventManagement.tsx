@@ -10,7 +10,7 @@ import { useTranslation } from 'react-i18next';
 
 export const EventManagement: React.FC = () => {
   const { t } = useTranslation();
-  const { events, isLoading, addEvent, deleteEvent } = useAdminEvents();
+  const { events, isLoading, addEvent, updateEvent, deleteEvent } = useAdminEvents();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedEvent, setSelectedEvent] = useState<any>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -34,6 +34,11 @@ export const EventManagement: React.FC = () => {
     setIsModalOpen(true);
   };
 
+  const handleEditClick = (event: any) => {
+    setSelectedEvent(event);
+    setIsModalOpen(true);
+  };
+
   const handleDeleteClick = async (id: number) => {
     if (window.confirm(t('adminEvents.deleteConfirm', 'Are you sure you want to delete this event?'))) {
       await deleteEvent(id);
@@ -42,8 +47,7 @@ export const EventManagement: React.FC = () => {
 
   const handleModalSubmit = async (data: any) => {
     if (selectedEvent) {
-      // API currently does not support updating events (PUT)
-      alert(t('adminEvents.updateNotSupported', "Event update not currently supported by backend. Try deleting and creating a new one."));
+      await updateEvent(selectedEvent.id, data);
     } else {
       await addEvent(data);
     }
@@ -139,6 +143,12 @@ export const EventManagement: React.FC = () => {
                       </td>
                       <td className="px-6 py-4 text-sm text-on-surface"><RatingBadge type="event" id={event.id} /></td>
                       <td className="px-6 py-4 text-right space-x-2">
+                        <button
+                          onClick={() => handleEditClick(event)}
+                          className="px-3 py-1 bg-surface-container-low text-primary rounded text-xs font-semibold hover:bg-surface-container-high"
+                        >
+                          {t('adminEvents.edit', 'Edit')}
+                        </button>
                         {event.active && (
                           <button onClick={() => handleDeleteClick(event.id)} className="px-3 py-1 bg-error text-on-error rounded text-xs hover:opacity-90">{t('adminEvents.delete', 'Delete')}</button>
                         )}
