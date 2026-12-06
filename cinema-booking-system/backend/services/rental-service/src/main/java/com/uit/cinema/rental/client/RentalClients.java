@@ -2,7 +2,9 @@ package com.uit.cinema.rental.client;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 
 public interface RentalClients {
 
@@ -13,6 +15,9 @@ public interface RentalClients {
     }
 
     record CinemaScope(String realmRole, List<Long> cinemaIds) {
+    }
+
+    record UserSummary(Long id, String fullName, String email, String phone) {
     }
 
     interface FacilityRoomClient {
@@ -34,5 +39,9 @@ public interface RentalClients {
 
     interface CinemaScopeClient {
         CinemaScope scopeOf(Long userId);
+    }
+
+    interface UserSummaryClient {
+        Map<Long, UserSummary> getUsersByIds(Collection<Long> userIds);
     }
 }

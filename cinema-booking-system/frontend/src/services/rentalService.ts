@@ -7,6 +7,7 @@ import {
   RentalView,
   RentalWindowRequest,
   RoomAvailability,
+  RoomRatesResponse,
   RentalBucket,
 } from '../types/rental';
 
@@ -97,6 +98,8 @@ function normalizeRentalView(raw: any): RentalView {
       expiresAt: null,
       refundAmount: null,
       refundStatus: 'NONE',
+      customerName: null,
+      customerEmail: null,
     };
   }
   return {
@@ -115,6 +118,8 @@ function normalizeRentalView(raw: any): RentalView {
     expiresAt: raw.expiresAt ?? null,
     refundAmount: toNumberOrNull(raw.refundAmount),
     refundStatus: raw.refundStatus ?? 'NONE',
+    customerName: raw.customerName ?? null,
+    customerEmail: raw.customerEmail ?? null,
   };
 }
 
@@ -250,6 +255,21 @@ export const rentalService = {
   completeRefund: async (id: number): Promise<RentalView> => {
     const response = await apiClient.post<RentalApiResponse<RentalView>>(`/rentals/${id}/refunds/complete`);
     return normalizeRentalView(unwrap<RentalView>(response));
+  },
+
+  getRoomRates: async (): Promise<RoomRatesResponse> => {
+    const response = await apiClient.get<RentalApiResponse<RoomRatesResponse>>('/rentals/rates');
+    const data = unwrap<RoomRatesResponse>(response);
+    return {
+      defaultPricePerHour: toNumber(data?.defaultPricePerHour, 0),
+      rates: Array.isArray(data?.rates)
+        ? data.rates.map((r) => ({
+            roomId: toNumber(r.roomId, 0),
+            pricePerHour: toNumber(r.pricePerHour, 0),
+            active: Boolean(r.active),
+          }))
+        : [],
+    };
   },
 
   setRoomRate: async (roomId: number, pricePerHour: number): Promise<RentalQuote> => {

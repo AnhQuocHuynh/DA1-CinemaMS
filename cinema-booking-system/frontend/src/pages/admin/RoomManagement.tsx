@@ -42,7 +42,31 @@ export const RoomManagement: React.FC = () => {
 
   // Rental Rate State & Modal
   const [roomRates, setRoomRates] = useState<Record<string, number>>({});
+  const [defaultRentalRate, setDefaultRentalRate] = useState<number | null>(null);
   const [isRateModalOpen, setIsRateModalOpen] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    rentalService
+      .getRoomRates()
+      .then((res) => {
+        if (!active) return;
+        setDefaultRentalRate(res.defaultPricePerHour > 0 ? res.defaultPricePerHour : null);
+        const mapped: Record<string, number> = {};
+        for (const item of res.rates) {
+          if (item.active && item.pricePerHour > 0) {
+            mapped[String(item.roomId)] = item.pricePerHour;
+          }
+        }
+        setRoomRates((prev) => ({ ...mapped, ...prev }));
+      })
+      .catch((err) => {
+        console.warn('Could not preload bulk room rental rates:', err);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
   const [rateModalRoom, setRateModalRoom] = useState<{ id: string; name: string } | null>(null);
   const [rateInput, setRateInput] = useState<string>('150000');
   const [isFetchingRate, setIsFetchingRate] = useState(false);
@@ -114,11 +138,8 @@ export const RoomManagement: React.FC = () => {
     setIsRateModalOpen(true);
     setIsFetchingRate(true);
 
-    if (roomRates[room.id]) {
-      setRateInput(String(roomRates[room.id]));
-    } else {
-      setRateInput('150000');
-    }
+    const initialRate = roomRates[room.id] ?? defaultRentalRate;
+    setRateInput(initialRate ? String(initialRate) : '');
 
     try {
       const tomorrowStr = dayjs().add(1, 'day').format('YYYY-MM-DD');
@@ -134,13 +155,14 @@ export const RoomManagement: React.FC = () => {
       if (avail && avail.pricePerHour && avail.pricePerHour > 0) {
         setRateInput(String(avail.pricePerHour));
         setRoomRates((prev) => ({ ...prev, [room.id]: avail.pricePerHour }));
-      } else if (!roomRates[room.id]) {
-        setRateInput('150000');
       }
-    } catch (err) {
-      console.warn('Could not fetch room rental rate, falling back to 150000', err);
-      if (!roomRates[room.id]) {
-        setRateInput('150000');
+    } catch (err: any) {
+      console.warn('Could not fetch room rental rate', err);
+      if (!initialRate) {
+        setRateError(
+          err?.response?.data?.message ||
+            t('adminRooms.rateFetchError', 'Unable to load current room rate. Please enter a rate manually.')
+        );
       }
     } finally {
       setIsFetchingRate(false);
@@ -315,6 +337,11 @@ export const RoomManagement: React.FC = () => {
                                     {roomRates[room.id] ? (
                                       <span className="font-semibold text-on-surface text-xs">
                                         {formatVND(roomRates[room.id])}/hr
+                                      </span>
+                                    ) : defaultRentalRate !== null ? (
+                                      <span className="text-xs text-on-surface-variant">
+                                        {formatVND(defaultRentalRate)}/hr{' '}
+                                        <span className="italic">({t('adminRooms.defaultSuffix', 'Default')})</span>
                                       </span>
                                     ) : (
                                       <span className="text-xs text-on-surface-variant italic">

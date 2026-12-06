@@ -8,6 +8,7 @@ import com.uit.cinema.rental.entity.RentalStatus;
 import com.uit.cinema.rental.entity.RoomRental;
 import com.uit.cinema.rental.repository.RentalRoomRateRepository;
 import com.uit.cinema.rental.repository.RoomRentalRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -25,6 +26,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 @Service
@@ -46,6 +48,7 @@ public class RentalService {
     private final Clock clock;
     private final RentalRules rules;
     private final RentalNotifier notifier;
+    private final RentalClients.UserSummaryClient userSummaries;
 
     public RentalService(
         RoomRentalRepository rentals,
@@ -57,6 +60,21 @@ public class RentalService {
         RentalRules rules,
         RentalNotifier notifier
     ) {
+        this(rentals, rates, rooms, movies, showtimes, clock, rules, notifier, userIds -> Map.of());
+    }
+
+    @Autowired
+    public RentalService(
+        RoomRentalRepository rentals,
+        RentalRoomRateRepository rates,
+        RentalClients.FacilityRoomClient rooms,
+        RentalClients.MovieClient movies,
+        RentalClients.ShowtimeSlotClient showtimes,
+        Clock clock,
+        RentalRules rules,
+        RentalNotifier notifier,
+        RentalClients.UserSummaryClient userSummaries
+    ) {
         this.rentals = rentals;
         this.rates = rates;
         this.rooms = rooms;
@@ -65,6 +83,7 @@ public class RentalService {
         this.clock = clock;
         this.rules = rules;
         this.notifier = notifier;
+        this.userSummaries = userSummaries;
     }
 
     public RentalModels.Quote quote(RentalModels.Window window) {
@@ -111,20 +130,33 @@ public class RentalService {
         if (!canRead(actor, rental)) {
             throw forbidden();
         }
-        return view(rental);
+        Map<Long, RentalClients.UserSummary> users = rental.getUserId() != null
+            ? fetchUserSummaries(List.of(rental.getUserId()))
+            : Map.of();
+        return view(rental, users.get(rental.getUserId()));
     }
 
     @Transactional(readOnly = true)
     public List<RentalModels.RentalView> mine(Long userId) {
         requireUser(userId);
-        return rentals.findByUserIdOrderByStartTimeDesc(userId).stream().map(this::view).toList();
+        return views(rentals.findByUserIdOrderByStartTimeDesc(userId));
     }
 
     @Transactional
     public List<RentalModels.RentalView> search(RentalModels.Actor actor, Long cinemaId, Long roomId, RentalStatus status,
                                                 LocalDateTime from, LocalDateTime to) {
         requireReader(actor);
-        return filtered(actor, cinemaId, roomId, status, from, to).stream().map(this::view).toList();
+        return views(filtered(actor, cinemaId, roomId, status, from, to));
+    }
+
+    @Transactional(readOnly = true)
+    public RentalModels.RoomRatesResponse listRates(RentalModels.Actor actor) {
+        requireReader(actor);
+        List<RentalModels.RoomRateItem> items = rates.findAll().stream()
+            .sorted(Comparator.comparing(RentalRoomRate::getRoomId))
+            .map(rate -> new RentalModels.RoomRateItem(rate.getRoomId(), rate.getPricePerHour(), rate.isActive()))
+            .toList();
+        return new RentalModels.RoomRatesResponse(rules.defaultPricePerHour(), items);
     }
 
     @Transactional
@@ -547,13 +579,46 @@ public class RentalService {
             || "ROOM_RATE_MISSING".equals(code);
     }
 
+    private List<RentalModels.RentalView> views(List<RoomRental> rows) {
+        if (rows == null || rows.isEmpty()) {
+            return List.of();
+        }
+        List<Long> userIds = rows.stream()
+            .map(RoomRental::getUserId)
+            .filter(Objects::nonNull)
+            .distinct()
+            .toList();
+        Map<Long, RentalClients.UserSummary> users = fetchUserSummaries(userIds);
+        return rows.stream()
+            .map(row -> view(row, users.get(row.getUserId())))
+            .toList();
+    }
+
+    private Map<Long, RentalClients.UserSummary> fetchUserSummaries(List<Long> userIds) {
+        if (userSummaries == null || userIds == null || userIds.isEmpty()) {
+            return Map.of();
+        }
+        try {
+            Map<Long, RentalClients.UserSummary> result = userSummaries.getUsersByIds(userIds);
+            return result != null ? result : Map.of();
+        } catch (RuntimeException ex) {
+            return Map.of();
+        }
+    }
+
     private RentalModels.RentalView view(RoomRental rental) {
+        return view(rental, null);
+    }
+
+    private RentalModels.RentalView view(RoomRental rental, RentalClients.UserSummary userSummary) {
         RefundStatus refundStatus = rental.getRefundStatus() == null ? RefundStatus.NONE : rental.getRefundStatus();
         return new RentalModels.RentalView(
             rental.getId(), rental.getUserId(), rental.getCinemaId(), rental.getRoomId(), rental.getMovieId(),
             rental.getStartTime(), rental.getEndTime(), rental.getPricePerHour(), rental.getTotalAmount(),
             rental.getStatus(), rental.getPaymentMethod(), rental.getDecisionReason(), rental.getExpiresAt(),
-            rental.getRefundAmount(), refundStatus
+            rental.getRefundAmount(), refundStatus,
+            userSummary != null ? userSummary.fullName() : null,
+            userSummary != null ? userSummary.email() : null
         );
     }
 

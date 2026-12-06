@@ -150,6 +150,16 @@ public class RentalController {
         ));
     }
 
+    @GetMapping("/rates")
+    public ResponseEntity<ApiResponse<RentalModels.RoomRatesResponse>> listRates(
+        @RequestParam(required = false) Long userId
+    ) {
+        return ResponseEntity.ok(ApiResponse.success(
+            rentalService.listRates(actors.actor(userId)),
+            "Danh sách giá thuê phòng"
+        ));
+    }
+
     @PutMapping("/rates/{roomId}")
     public ResponseEntity<ApiResponse<RentalModels.Quote>> setRate(
         @PathVariable Long roomId,

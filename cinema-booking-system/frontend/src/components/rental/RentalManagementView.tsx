@@ -756,7 +756,14 @@ export const RentalManagementView: React.FC<RentalManagementViewProps> = ({ mode
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <p className="font-mono font-bold text-sm text-on-surface">#RN-{rental.id}</p>
-                    <p className="text-xs text-on-surface-variant">{t('rentalManagement.user', 'User')} #{rental.userId}</p>
+                    <p className="text-xs text-on-surface-variant font-medium">
+                      {rental.customerName || `${t('rentalManagement.user', 'User')} #${rental.userId}`}
+                    </p>
+                    {rental.customerEmail && (
+                      <p className="text-[11px] text-on-surface-variant/80 truncate max-w-[180px]" title={rental.customerEmail}>
+                        {rental.customerEmail}
+                      </p>
+                    )}
                   </div>
                   {renderStatusBadge(rental)}
                 </div>
@@ -903,9 +910,14 @@ export const RentalManagementView: React.FC<RentalManagementViewProps> = ({ mode
                         <div className="font-mono font-bold text-on-surface text-sm">
                           #RN-{rental.id}
                         </div>
-                        <div className="text-xs text-on-surface-variant mt-0.5">
-                          {t('rentalManagement.user', 'User')} #{rental.userId}
+                        <div className="text-xs text-on-surface-variant font-medium mt-0.5">
+                          {rental.customerName || `${t('rentalManagement.user', 'User')} #${rental.userId}`}
                         </div>
+                        {rental.customerEmail && (
+                          <div className="text-[11px] text-on-surface-variant/80 truncate max-w-[180px]" title={rental.customerEmail}>
+                            {rental.customerEmail}
+                          </div>
+                        )}
                       </td>
 
                       {/* Column 2: Venue */}

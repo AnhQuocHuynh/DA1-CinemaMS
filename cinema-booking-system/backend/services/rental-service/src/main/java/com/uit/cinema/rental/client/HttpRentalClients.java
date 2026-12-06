@@ -11,14 +11,19 @@ import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 @Component
 public class HttpRentalClients implements
     RentalClients.FacilityRoomClient,
     RentalClients.MovieClient,
     RentalClients.ShowtimeSlotClient,
-    RentalClients.CinemaScopeClient {
+    RentalClients.CinemaScopeClient,
+    RentalClients.UserSummaryClient {
 
     private final RestClient facility;
     private final RestClient catalog;
@@ -147,6 +152,40 @@ public class HttpRentalClients implements
         }
     }
 
+    @Override
+    public Map<Long, RentalClients.UserSummary> getUsersByIds(Collection<Long> userIds) {
+        if (userIds == null || userIds.isEmpty()) {
+            return Map.of();
+        }
+        List<Long> distinctIds = userIds.stream()
+            .filter(Objects::nonNull)
+            .filter(id -> id > 0)
+            .distinct()
+            .toList();
+        if (distinctIds.isEmpty()) {
+            return Map.of();
+        }
+        try {
+            ApiResponse<List<UserSummaryPayload>> response = identity.post()
+                .uri("/internal/users/batch")
+                .body(Map.of("ids", distinctIds))
+                .retrieve()
+                .body(new ParameterizedTypeReference<>() {});
+            if (response == null || response.getData() == null) {
+                return Map.of();
+            }
+            Map<Long, RentalClients.UserSummary> result = new LinkedHashMap<>();
+            for (UserSummaryPayload item : response.getData()) {
+                if (item != null && item.id != null) {
+                    result.put(item.id, new RentalClients.UserSummary(item.id, item.fullName, item.email, item.phone));
+                }
+            }
+            return result;
+        } catch (RestClientException ex) {
+            return Map.of();
+        }
+    }
+
     @com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
     private static final class FacilityRoomPayload {
         public Long id;
@@ -167,6 +206,14 @@ public class HttpRentalClients implements
     private static final class ScopePayload {
         public String realmRole;
         public List<Long> cinemaIds;
+    }
+
+    @com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
+    public static final class UserSummaryPayload {
+        public Long id;
+        public String fullName;
+        public String email;
+        public String phone;
     }
 
     @com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
