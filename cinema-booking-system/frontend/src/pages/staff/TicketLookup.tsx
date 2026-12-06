@@ -98,7 +98,11 @@ export const TicketLookup: React.FC = () => {
       addToast(t('staffTicketLookup.checkInSuccess', 'Check-in completed.'), 'success');
     } catch (e) {
       console.error(e);
-      addToast(t('staffTicketLookup.errorCheckIn', 'Không thể Check-in booking này.'), 'error');
+      const err = e as { response?: { data?: { message?: string } } };
+      addToast(
+        err?.response?.data?.message || t('staffTicketLookup.errorCheckIn', 'Không thể Check-in booking này.'),
+        'error'
+      );
     } finally {
       setIsProcessing(prev => ({ ...prev, [bookingId]: false }));
     }
@@ -175,7 +179,13 @@ export const TicketLookup: React.FC = () => {
                 <span className="text-3xl sm:text-4xl font-extrabold text-on-surface tracking-tighter">
                   {stats?.totalValidated}
                 </span>
-                <span className="text-success text-xs font-bold mb-1">+12%</span>
+                {(() => {
+                  const pct = Number(stats?.validatedDeltaPercent ?? 0);
+                  const formatted = pct > 0 ? `+${pct}%` : `${pct}%`;
+                  const colorClass =
+                    pct > 0 ? 'text-success' : pct < 0 ? 'text-error' : 'text-on-surface-variant';
+                  return <span className={`${colorClass} text-xs font-bold mb-1`}>{formatted}</span>;
+                })()}
               </div>
             </div>
             <div className="bg-surface-container-lowest p-4 sm:p-6 rounded-xl border border-outline-variant/30 shadow-sm">

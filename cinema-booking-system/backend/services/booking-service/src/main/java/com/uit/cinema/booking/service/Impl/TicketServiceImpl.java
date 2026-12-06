@@ -4,6 +4,7 @@ import com.uit.cinema.booking.dto.response.TicketResponse;
 import com.uit.cinema.booking.entity.Ticket;
 import com.uit.cinema.booking.mapper.TicketMapper;
 import com.uit.cinema.booking.repository.TicketRepository;
+import com.uit.cinema.booking.security.AuthenticatedUserIdResolver;
 import com.uit.cinema.booking.service.TicketGenerationService;
 import com.uit.cinema.booking.service.TicketService;
 import com.uit.cinema.catalog.service.CatalogReadService;
@@ -35,10 +36,28 @@ public class TicketServiceImpl implements TicketService {
     private final SeatReservationService seatReservationService;
     private final CatalogReadService catalogReadService;
     private final FacilityReadService facilityReadService;
+    private final AuthenticatedUserIdResolver authenticatedUserIdResolver;
 
     @Override
     @Transactional
     public TicketResponse checkIn(String ticketCode) {
+        Optional<Long> staffCinemaId = authenticatedUserIdResolver.currentStaffCinemaId();
+        if (staffCinemaId.isPresent()) {
+            Ticket ticket = ticketRepository.findByTicketCode(ticketCode)
+                .orElseThrow(() -> new CustomException("Mã vé không hợp lệ", HttpStatus.NOT_FOUND, "TICKET_NOT_FOUND"));
+            Optional<Long> ticketCinemaId = optional(seatReservationService.findSeat(ticket.getShowtimeSeatId()))
+                .flatMap(seat -> optional(seatReservationService.findSchedule(seat.showtimeId())))
+                .flatMap(showtime -> optional(facilityReadService.findRoom(showtime.roomId())))
+                .map(FacilityRoomView::cinemaId);
+            if (ticketCinemaId.isPresent() && !staffCinemaId.get().equals(ticketCinemaId.get())) {
+                throw new CustomException(
+                    "Ticket belongs to a different cinema branch",
+                    HttpStatus.FORBIDDEN,
+                    "STAFF_CINEMA_MISMATCH"
+                );
+            }
+        }
+
         TicketResponse response = ticketMapper.toResponse(ticketGenerationService.checkIn(ticketCode));
         enrichRefundInfo(response);
         return response;

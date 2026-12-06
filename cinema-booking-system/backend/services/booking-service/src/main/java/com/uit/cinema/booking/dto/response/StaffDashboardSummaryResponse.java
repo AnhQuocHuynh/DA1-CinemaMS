@@ -13,4 +13,6 @@ public class StaffDashboardSummaryResponse {
     private long todayBookings;
     private long totalTicketsSold;
     private String peakHour;
+    private long bookingsDelta;
+    private long ticketsDelta;
 }

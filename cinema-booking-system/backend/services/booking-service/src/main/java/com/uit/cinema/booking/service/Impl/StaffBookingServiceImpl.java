@@ -14,9 +14,12 @@ import com.uit.cinema.booking.outbox.BookingOutboxEventWriter;
 import com.uit.cinema.booking.repository.OrderRepository;
 import com.uit.cinema.booking.repository.TicketRepository;
 import com.uit.cinema.booking.repository.VoucherRepository;
+import com.uit.cinema.booking.security.AuthenticatedUserIdResolver;
 import com.uit.cinema.booking.service.StaffBookingService;
 import com.uit.cinema.booking.service.TicketGenerationService;
 import com.uit.cinema.core.exception.CustomException;
+import com.uit.cinema.facility.service.FacilityReadService;
+import com.uit.cinema.facility.service.contract.FacilityRoomView;
 import com.uit.cinema.showtime.service.SeatReservationService;
 import com.uit.cinema.showtime.service.contract.SeatBookingRequest;
 import com.uit.cinema.showtime.service.contract.SeatBookingResult;
@@ -34,8 +37,10 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -52,6 +57,8 @@ public class StaffBookingServiceImpl implements StaffBookingService {
     private final TicketGenerationService ticketGenerationService;
     private final BookingOutboxEventWriter bookingOutboxEventWriter;
     private final OrderResponseMapper orderResponseMapper;
+    private final FacilityReadService facilityReadService;
+    private final AuthenticatedUserIdResolver authenticatedUserIdResolver;
 
     @Override
     @Transactional
@@ -66,8 +73,22 @@ public class StaffBookingServiceImpl implements StaffBookingService {
 
         ShowtimeScheduleView showtime = seatReservationService.getSchedule(request.getShowtimeId());
 
-        SeatBookingResult bookingResult = seatReservationService.bookAvailableSeats(
-                new SeatBookingRequest(userId, request.getShowtimeId(), request.getSeatIds())
+        Optional<Long> staffCinemaId = authenticatedUserIdResolver.currentStaffCinemaId();
+        if (staffCinemaId.isPresent() && showtime.roomId() != null) {
+            optional(facilityReadService.findRoom(showtime.roomId()))
+                    .map(FacilityRoomView::cinemaId)
+                    .filter(cinemaId -> !staffCinemaId.get().equals(cinemaId))
+                    .ifPresent(cinemaId -> {
+                        throw new CustomException(
+                                "Showtime belongs to a different cinema branch",
+                                HttpStatus.FORBIDDEN,
+                                "STAFF_CINEMA_MISMATCH"
+                        );
+                    });
+        }
+
+        SeatBookingResult bookingResult = seatReservationService.confirmHeldSeats(
+                new SeatBookingRequest(staffId, request.getShowtimeId(), request.getSeatIds())
         );
 
         try {
@@ -150,11 +171,42 @@ public class StaffBookingServiceImpl implements StaffBookingService {
         LocalDate today = LocalDate.now();
         LocalDateTime startOfDay = today.atStartOfDay();
         LocalDateTime endOfDay = today.atTime(LocalTime.MAX);
+        LocalDate yesterday = today.minusDays(1);
+        LocalDateTime yesterdayStart = yesterday.atStartOfDay();
+        LocalDateTime yesterdayEnd = yesterday.atTime(LocalTime.MAX);
 
-        long todayBookings = orderRepository.countByCreatedAtBetween(startOfDay, endOfDay);
-        long totalTicketsSold = ticketRepository.countByCreatedAtBetween(startOfDay, endOfDay);
+        Optional<Long> staffCinemaId = authenticatedUserIdResolver.currentStaffCinemaId();
 
-        List<Order> todayOrders = orderRepository.findByCreatedAtBetweenOrderByCreatedAtDesc(startOfDay, endOfDay);
+        long todayBookings;
+        long yesterdayBookings;
+        long totalTicketsSold;
+        long yesterdayTicketsSold;
+        List<Order> todayOrders;
+
+        if (staffCinemaId.isEmpty()) {
+            todayBookings = orderRepository.countByCreatedAtBetween(startOfDay, endOfDay);
+            yesterdayBookings = orderRepository.countByCreatedAtBetween(yesterdayStart, yesterdayEnd);
+            totalTicketsSold = ticketRepository.countByCreatedAtBetween(startOfDay, endOfDay);
+            yesterdayTicketsSold = ticketRepository.countByCreatedAtBetween(yesterdayStart, yesterdayEnd);
+            todayOrders = orderRepository.findByCreatedAtBetweenOrderByCreatedAtDesc(startOfDay, endOfDay);
+        } else {
+            Map<Long, Optional<Long>> showtimeCinemaCache = new HashMap<>();
+            todayOrders = filterOrdersByCinema(
+                    orderRepository.findByCreatedAtBetweenOrderByCreatedAtDesc(startOfDay, endOfDay),
+                    staffCinemaId,
+                    showtimeCinemaCache
+            );
+            List<Order> yesterdayOrders = filterOrdersByCinema(
+                    orderRepository.findByCreatedAtBetweenOrderByCreatedAtDesc(yesterdayStart, yesterdayEnd),
+                    staffCinemaId,
+                    showtimeCinemaCache
+            );
+            todayBookings = todayOrders.size();
+            yesterdayBookings = yesterdayOrders.size();
+            totalTicketsSold = countTicketsForOrders(todayOrders);
+            yesterdayTicketsSold = countTicketsForOrders(yesterdayOrders);
+        }
+
         Map<Integer, Long> hourCounts = todayOrders.stream()
                 .filter(o -> o.getCreatedAt() != null)
                 .collect(Collectors.groupingBy(o -> o.getCreatedAt().getHour(), Collectors.counting()));
@@ -168,6 +220,8 @@ public class StaffBookingServiceImpl implements StaffBookingService {
                 .todayBookings(todayBookings)
                 .totalTicketsSold(totalTicketsSold)
                 .peakHour(peakHour)
+                .bookingsDelta(todayBookings - yesterdayBookings)
+                .ticketsDelta(totalTicketsSold - yesterdayTicketsSold)
                 .build();
     }
 
@@ -178,7 +232,12 @@ public class StaffBookingServiceImpl implements StaffBookingService {
         LocalDateTime startOfDay = today.atStartOfDay();
         LocalDateTime endOfDay = today.atTime(LocalTime.MAX);
 
-        List<Order> todayOrders = orderRepository.findByCreatedAtBetweenOrderByCreatedAtDesc(startOfDay, endOfDay);
+        Optional<Long> staffCinemaId = authenticatedUserIdResolver.currentStaffCinemaId();
+        List<Order> todayOrders = filterOrdersByCinema(
+                orderRepository.findByCreatedAtBetweenOrderByCreatedAtDesc(startOfDay, endOfDay),
+                staffCinemaId,
+                new HashMap<>()
+        );
 
         return todayOrders.stream()
                 .limit(limit > 0 ? limit : 10)
@@ -218,23 +277,64 @@ public class StaffBookingServiceImpl implements StaffBookingService {
         LocalDate today = LocalDate.now();
         LocalDateTime startOfDay = today.atStartOfDay();
         LocalDateTime endOfDay = today.atTime(LocalTime.MAX);
+        LocalDate yesterday = today.minusDays(1);
+        LocalDateTime yesterdayStart = yesterday.atStartOfDay();
+        LocalDateTime yesterdayEnd = yesterday.atTime(LocalTime.MAX);
 
-        long totalValidated = ticketRepository.countByCreatedAtBetweenAndStatus(startOfDay, endOfDay, Ticket.TicketStatus.CHECKED_IN);
-        long totalBookings = orderRepository.countByCreatedAtBetween(startOfDay, endOfDay);
-        long pendingCheckIns = ticketRepository.countByCreatedAtBetweenAndStatus(startOfDay, endOfDay, Ticket.TicketStatus.VALID);
+        Optional<Long> staffCinemaId = authenticatedUserIdResolver.currentStaffCinemaId();
+
+        long totalValidated;
+        long yesterdayValidated;
+        long totalBookings;
+        long pendingCheckIns;
+
+        if (staffCinemaId.isEmpty()) {
+            totalValidated = ticketRepository.countByCreatedAtBetweenAndStatus(startOfDay, endOfDay, Ticket.TicketStatus.CHECKED_IN);
+            yesterdayValidated = ticketRepository.countByCreatedAtBetweenAndStatus(yesterdayStart, yesterdayEnd, Ticket.TicketStatus.CHECKED_IN);
+            totalBookings = orderRepository.countByCreatedAtBetween(startOfDay, endOfDay);
+            pendingCheckIns = ticketRepository.countByCreatedAtBetweenAndStatus(startOfDay, endOfDay, Ticket.TicketStatus.VALID);
+        } else {
+            Map<Long, Optional<Long>> showtimeCinemaCache = new HashMap<>();
+            List<Order> todayOrders = filterOrdersByCinema(
+                    orderRepository.findByCreatedAtBetweenOrderByCreatedAtDesc(startOfDay, endOfDay),
+                    staffCinemaId,
+                    showtimeCinemaCache
+            );
+            List<Order> yesterdayOrders = filterOrdersByCinema(
+                    orderRepository.findByCreatedAtBetweenOrderByCreatedAtDesc(yesterdayStart, yesterdayEnd),
+                    staffCinemaId,
+                    showtimeCinemaCache
+            );
+            totalValidated = countTicketsForOrdersByStatus(todayOrders, Ticket.TicketStatus.CHECKED_IN);
+            yesterdayValidated = countTicketsForOrdersByStatus(yesterdayOrders, Ticket.TicketStatus.CHECKED_IN);
+            pendingCheckIns = countTicketsForOrdersByStatus(todayOrders, Ticket.TicketStatus.VALID);
+            totalBookings = todayOrders.size();
+        }
+
+        long validatedDelta = totalValidated - yesterdayValidated;
+        int validatedDeltaPercent = yesterdayValidated == 0
+                ? (totalValidated > 0 ? 100 : 0)
+                : (int) Math.round(validatedDelta * 100.0 / yesterdayValidated);
 
         return StaffValidationStatsResponse.builder()
                 .totalValidated(totalValidated)
                 .pendingCheckIns(pendingCheckIns)
                 .totalBookings(totalBookings)
                 .validatorsOnline(1)
+                .validatedDelta(validatedDelta)
+                .validatedDeltaPercent(validatedDeltaPercent)
                 .build();
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<StaffBookingValidationResponse> getValidationBookings(int limit) {
-        List<Order> paidOrders = orderRepository.findByStatusOrderByCreatedAtDesc(Order.OrderStatus.PAID);
+        Optional<Long> staffCinemaId = authenticatedUserIdResolver.currentStaffCinemaId();
+        List<Order> paidOrders = filterOrdersByCinema(
+                orderRepository.findByStatusOrderByCreatedAtDesc(Order.OrderStatus.PAID),
+                staffCinemaId,
+                new HashMap<>()
+        );
 
         return paidOrders.stream()
                 .limit(limit > 0 ? limit : 20)
@@ -258,6 +358,56 @@ public class StaffBookingServiceImpl implements StaffBookingService {
                             .build();
                 })
                 .toList();
+    }
+
+    private List<Order> filterOrdersByCinema(
+            List<Order> orders,
+            Optional<Long> staffCinemaId,
+            Map<Long, Optional<Long>> showtimeCinemaCache
+    ) {
+        if (staffCinemaId.isEmpty() || orders == null || orders.isEmpty()) {
+            return orders != null ? orders : List.of();
+        }
+        Long targetCinemaId = staffCinemaId.get();
+        return orders.stream()
+                .filter(order -> resolveCinemaIdForShowtime(order.getShowtimeId(), showtimeCinemaCache)
+                        .map(targetCinemaId::equals)
+                        .orElse(false))
+                .toList();
+    }
+
+    private Optional<Long> resolveCinemaIdForShowtime(
+            Long showtimeId,
+            Map<Long, Optional<Long>> showtimeCinemaCache
+    ) {
+        if (showtimeId == null) {
+            return Optional.empty();
+        }
+        return showtimeCinemaCache.computeIfAbsent(showtimeId, id ->
+                optional(seatReservationService.findSchedule(id))
+                        .flatMap(schedule -> optional(facilityReadService.findRoom(schedule.roomId())))
+                        .map(FacilityRoomView::cinemaId)
+        );
+    }
+
+    private long countTicketsForOrders(List<Order> orders) {
+        if (orders == null || orders.isEmpty()) {
+            return 0L;
+        }
+        List<Long> orderIds = orders.stream().map(Order::getId).filter(java.util.Objects::nonNull).toList();
+        return orderIds.isEmpty() ? 0L : ticketRepository.countByOrderIdIn(orderIds);
+    }
+
+    private long countTicketsForOrdersByStatus(List<Order> orders, Ticket.TicketStatus status) {
+        if (orders == null || orders.isEmpty()) {
+            return 0L;
+        }
+        List<Long> orderIds = orders.stream().map(Order::getId).filter(java.util.Objects::nonNull).toList();
+        return orderIds.isEmpty() ? 0L : ticketRepository.countByOrderIdInAndStatus(orderIds, status);
+    }
+
+    private <T> Optional<T> optional(Optional<T> value) {
+        return value != null ? value : Optional.empty();
     }
 
     private void validateVoucher(Voucher voucher, Long userId) {
