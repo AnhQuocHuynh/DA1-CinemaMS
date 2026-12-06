@@ -7,7 +7,9 @@ using ApiGateway.HealthChecks;
 using ApiGateway.Middleware;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.IdentityModel.Tokens;
 using Serilog;
@@ -219,6 +221,10 @@ builder.Services.AddRateLimiter(options =>
 });
 
 // Health Checks
+builder.Services.AddHttpClient("HealthProbeClient", client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(3);
+});
 builder.Services.AddHealthChecks()
     .AddRedis(builder.Configuration["Redis:ConnectionString"]!)
     .AddCheck<AggregateHealthCheck>("upstream-services");
@@ -249,5 +255,44 @@ app.UseMiddleware<KeycloakUserIdResolutionMiddleware>();
 
 app.MapReverseProxy();
 app.MapHealthChecks("/health");
+app.MapHealthChecks("/api/health", new HealthCheckOptions
+{
+    ResultStatusCodes =
+    {
+        [HealthStatus.Healthy] = StatusCodes.Status200OK,
+        [HealthStatus.Degraded] = StatusCodes.Status200OK,
+        [HealthStatus.Unhealthy] = StatusCodes.Status503ServiceUnavailable,
+    },
+    ResponseWriter = async (context, report) =>
+    {
+        context.Response.ContentType = "application/json";
+
+        var services = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (report.Entries.TryGetValue("upstream-services", out var upstreamEntry))
+        {
+            foreach (var kvp in upstreamEntry.Data)
+            {
+                services[kvp.Key] = kvp.Value?.ToString() ?? "Unknown";
+            }
+        }
+
+        var checks = report.Entries.ToDictionary(
+            entry => entry.Key,
+            entry => new
+            {
+                status = entry.Value.Status.ToString(),
+                description = entry.Value.Description,
+            });
+
+        var payload = new
+        {
+            status = report.Status.ToString(),
+            services,
+            checks,
+        };
+
+        await context.Response.WriteAsync(JsonSerializer.Serialize(payload));
+    }
+});
 
 app.Run();

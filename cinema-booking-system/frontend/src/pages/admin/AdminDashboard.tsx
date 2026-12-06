@@ -7,7 +7,7 @@ import { useAdminDashboard } from '../../hooks/useAdminDashboard';
 import { useAdminRooms } from '../../hooks/useAdminRooms';
 import { useAuthStore } from '../../store/authStore';
 import { adminService } from '../../services/adminService';
-import { AdminLiveSale } from '../../types/admin';
+import { AdminLiveSale, AdminSystemHealth } from '../../types/admin';
 import genericPoster from '../../resources/generic_movie_poster.png';
 import { Plus, RefreshCw, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -24,6 +24,24 @@ export const AdminDashboard: React.FC = () => {
   const [modalLiveSales, setModalLiveSales] = useState<AdminLiveSale[]>([]);
   const [isLoadingLiveModal, setIsLoadingLiveModal] = useState(false);
   const [isFabOpen, setIsFabOpen] = useState(false);
+  const [systemHealth, setSystemHealth] = useState<AdminSystemHealth | null>(null);
+  const [healthLoaded, setHealthLoaded] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const pollHealth = async () => {
+      const health = await adminService.getSystemHealth();
+      if (!active) return;
+      setSystemHealth(health);
+      setHealthLoaded(true);
+    };
+    void pollHealth();
+    const interval = setInterval(pollHealth, 60000);
+    return () => {
+      active = false;
+      clearInterval(interval);
+    };
+  }, []);
 
   const fetchModalLiveSales = useCallback(async () => {
     setIsLoadingLiveModal(true);
@@ -333,23 +351,41 @@ export const AdminDashboard: React.FC = () => {
             </section>
 
             <footer className="mt-12 flex flex-col md:flex-row justify-between items-start md:items-center border-t border-outline-variant/30 pt-8 gap-4">
-              <div className="flex items-center space-x-6">
-                <div className="flex items-center space-x-2">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-                  <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">
-                    {t('adminDashboard.projectionSystemsOnline', 'Projection Systems Online')}
-                  </span>
-                </div>
-                <div className="flex items-center space-x-2">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-                  <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">
-                    {t('adminDashboard.paymentGatewayActive', 'Payment Gateway Active')}
-                  </span>
-                </div>
-              </div>
+              {(() => {
+                const showtimeHealthy = systemHealth?.services?.showtime === 'Healthy';
+                const facilityHealthy = systemHealth?.services?.facility === 'Healthy';
+                const projectionOnline = showtimeHealthy && facilityHealthy;
+                const paymentOnline = systemHealth?.services?.payment === 'Healthy';
+                const dotColor = (ok: boolean) =>
+                  !healthLoaded ? 'bg-amber-400' : ok ? 'bg-emerald-500' : 'bg-error';
+                return (
+                  <div className="flex items-center space-x-6">
+                    <div className="flex items-center space-x-2">
+                      <span className={`w-2 h-2 rounded-full ${dotColor(projectionOnline)}`}></span>
+                      <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">
+                        {!healthLoaded
+                          ? t('adminDashboard.projectionSystemsChecking', 'Checking Projection Systems...')
+                          : projectionOnline
+                            ? t('adminDashboard.projectionSystemsOnline', 'Projection Systems Online')
+                            : t('adminDashboard.projectionSystemsOffline', 'Projection Systems Degraded')}
+                      </span>
+                    </div>
+                    <div className="flex items-center space-x-2">
+                      <span className={`w-2 h-2 rounded-full ${dotColor(paymentOnline)}`}></span>
+                      <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">
+                        {!healthLoaded
+                          ? t('adminDashboard.paymentGatewayChecking', 'Checking Payment Gateway...')
+                          : paymentOnline
+                            ? t('adminDashboard.paymentGatewayActive', 'Payment Gateway Active')
+                            : t('adminDashboard.paymentGatewayOffline', 'Payment Gateway Unavailable')}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })()}
               <div className="flex items-center space-x-4">
                 <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">v2.4.0 Stable</span>
-                <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">© 2023 The Digital Architect</span>
+                <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">© {new Date().getFullYear()} CinemaMS</span>
               </div>
             </footer>
 
