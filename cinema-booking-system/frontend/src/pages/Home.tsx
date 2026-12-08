@@ -1,7 +1,19 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Star, Film, ChevronLeft, ChevronRight, Sparkles, TrendingUp, SlidersHorizontal, RotateCcw } from 'lucide-react';
+import {
+  Star,
+  Film,
+  ChevronLeft,
+  ChevronRight,
+  Sparkles,
+  TrendingUp,
+  SlidersHorizontal,
+  RotateCcw,
+  Heart,
+  ThumbsUp,
+  Compass,
+} from 'lucide-react';
 import { RatingBadge } from '../components/Review/RatingBadge';
 import { calculateEndTime, formatDuration, movies as mockMovies } from '../utils/movieData';
 import { SiteTopNav } from '../components/SiteTopNav';
@@ -12,6 +24,12 @@ import { eventService, EventResponse } from '../services/eventService';
 import { MovieResponse } from '../services/movieService';
 import { catalogService } from '../services/catalogService';
 import { recommendationService, TopKRecommendation } from '../services/recommendationService';
+import {
+  buildRecommendationPresentation,
+  MatchTier,
+  resolveUserGreetingName,
+  sortRecommendationsForDisplay,
+} from '../utils/recommendationPresentation';
 import { Movie } from '../types/movie';
 import genericPoster from '../resources/generic_movie_poster.png';
 
@@ -70,6 +88,26 @@ function mockToCard(m: Movie): HomeMovieCard {
   };
 }
 
+const PICK_PRESETS: { k: number; labelKey: string; defaultValue: string }[] = [
+  { k: 3, labelKey: 'home.presetFew', defaultValue: 'A few (3)' },
+  { k: 5, labelKey: 'home.presetTopPicks', defaultValue: 'Top picks (5)' },
+  { k: 10, labelKey: 'home.presetMore', defaultValue: 'More (10)' },
+  { k: 20, labelKey: 'home.presetAll', defaultValue: 'All picks (20)' },
+];
+
+function renderBadgeIcon(tier: MatchTier) {
+  switch (tier) {
+    case 'love':
+      return <Heart size={12} className="fill-current shrink-0" />;
+    case 'great':
+      return <Star size={12} className="fill-current shrink-0" />;
+    case 'worth':
+      return <ThumbsUp size={12} className="shrink-0" />;
+    case 'different':
+      return <Compass size={12} className="shrink-0" />;
+  }
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 
 export const Home: React.FC = () => {
@@ -84,6 +122,7 @@ export const Home: React.FC = () => {
   const { recommendations, isLoading: isLoadingRecs } = useRecommendations(4);
   const user = useAuthStore(state => state.user);
   const [topK, setTopK] = useState<TopKRecommendation[]>([]);
+  const [myRatingsByMovieId, setMyRatingsByMovieId] = useState<Map<number, number>>(() => new Map());
   const [topKState, setTopKState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
 
   // Client-side Top-K & Recommendation filter state
@@ -166,16 +205,21 @@ export const Home: React.FC = () => {
   useEffect(() => {
     if (!user) {
       setTopK([]);
+      setMyRatingsByMovieId(new Map());
       setTopKState('idle');
       return;
     }
     let cancelled = false;
     setTopKState('loading');
     // Fetch generous candidate pool so client-side filters (Genre, Year, Country) have plenty of items
-    recommendationService.getTopK(50)
-      .then((items) => {
+    Promise.all([
+      recommendationService.getTopK(50),
+      recommendationService.getMyRatings().catch(() => []),
+    ])
+      .then(([items, ratings]) => {
         if (cancelled) return;
         setTopK(items);
+        setMyRatingsByMovieId(new Map(ratings.map(r => [r.movieId, r.ratingValue])));
         setTopKState('ready');
       })
       .catch(() => {
@@ -193,44 +237,51 @@ export const Home: React.FC = () => {
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [backendMovies]);
 
-  // Filtered Top-K recommendations
-  const filteredTopK = useMemo(() => {
-    const filtered = topK.filter((rec) => {
-      const fullMovie = backendMovies.find(m => m.id === rec.movieId);
-      if (selectedGenre) {
-        const movieGenres = fullMovie?.genres || [];
-        if (!movieGenres.includes(selectedGenre)) return false;
-      }
-      if (fullMovie?.releaseDate) {
-        const yr = new Date(fullMovie.releaseDate).getFullYear();
-        if (!isNaN(yr) && (yr < yearRange[0] || yr > yearRange[1])) {
+  // Filtered & sorted Top-K recommendations with friendly presentation
+  const matchingRecommendations = useMemo(() => {
+    const filtered = topK
+      .filter((rec) => {
+        const fullMovie = backendMovies.find(m => m.id === rec.movieId);
+        if (selectedGenre) {
+          const movieGenres = fullMovie?.genres || [];
+          if (!movieGenres.includes(selectedGenre)) return false;
+        }
+        if (fullMovie?.releaseDate) {
+          const yr = new Date(fullMovie.releaseDate).getFullYear();
+          if (!isNaN(yr) && (yr < yearRange[0] || yr > yearRange[1])) {
+            return false;
+          }
+        }
+        if (selectedCountry && !matchesCountry(fullMovie?.region, selectedCountry)) {
           return false;
         }
-      }
-      if (selectedCountry && !matchesCountry(fullMovie?.region, selectedCountry)) {
-        return false;
-      }
-      return true;
-    });
+        return true;
+      })
+      .map((rec) => {
+        const fullMovie = backendMovies.find(m => m.id === rec.movieId);
+        const ratedStars = rec.nearestMovieId != null
+          ? (myRatingsByMovieId.get(rec.nearestMovieId) ?? null)
+          : null;
+        const presentation = buildRecommendationPresentation(rec, {
+          ratedStars,
+          primaryGenre: fullMovie?.genres?.[0] ?? null,
+        });
+        return { rec, fullMovie, presentation };
+      });
 
-    return filtered.slice(0, Math.max(1, topKLimit));
-  }, [topK, backendMovies, selectedGenre, yearRange, selectedCountry, topKLimit]);
+    return sortRecommendationsForDisplay(filtered);
+  }, [topK, backendMovies, selectedGenre, yearRange, selectedCountry, myRatingsByMovieId]);
 
-  const totalMatchingRecs = useMemo(() => {
-    return topK.filter((rec) => {
-      const fullMovie = backendMovies.find(m => m.id === rec.movieId);
-      if (selectedGenre && (!fullMovie?.genres || !fullMovie.genres.includes(selectedGenre))) return false;
-      if (fullMovie?.releaseDate) {
-        const yr = new Date(fullMovie.releaseDate).getFullYear();
-        if (!isNaN(yr) && (yr < yearRange[0] || yr > yearRange[1])) return false;
-      }
-      if (selectedCountry && !matchesCountry(fullMovie?.region, selectedCountry)) return false;
-      return true;
-    }).length;
-  }, [topK, backendMovies, selectedGenre, yearRange, selectedCountry]);
+  const totalMatchingRecs = matchingRecommendations.length;
+  const filteredTopK = useMemo(
+    () => matchingRecommendations.slice(0, Math.max(1, topKLimit)),
+    [matchingRecommendations, topKLimit],
+  );
 
   const isYearFiltered = yearRange[0] > minCatalogYear || yearRange[1] < maxCatalogYear;
-  const hasActiveFilters = selectedGenre !== '' || isYearFiltered || selectedCountry !== '' || topKLimit !== 5;
+  const hasCriteriaFilters = selectedGenre !== '' || isYearFiltered || selectedCountry !== '';
+  const hasActiveFilters = hasCriteriaFilters || topKLimit !== 5;
+  const greetingName = useMemo(() => resolveUserGreetingName(user), [user]);
 
   const handleResetFilters = () => {
     setSelectedGenre('');
@@ -482,17 +533,19 @@ export const Home: React.FC = () => {
           </div>
         </section>
 
-        {/* ── Uncertainty top-k for a signed-in user ─────────────────── */}
+        {/* ── Personalized picks for a signed-in user ────────────────── */}
         {user && topKState !== 'error' && topKState !== 'idle' && (
           <section id="recommended" className="max-w-[1280px] mx-auto px-4 sm:px-6 pt-8 sm:pt-12">
             <div className="flex flex-wrap items-baseline justify-between gap-2 sm:gap-4 mb-6 sm:mb-8">
               <div>
                 <h2 className="text-2xl sm:text-3xl font-bold tracking-tight flex items-center gap-2">
-                  <Sparkles className="text-amber-500 shrink-0" size={24} />
-                  {t('home.recommendedForYou', 'Recommended for You')}
+                  <Sparkles className="text-amber-500 dark:text-amber-400 shrink-0" size={24} />
+                  {greetingName
+                    ? t('home.pickedForYouNamed', { name: greetingName, defaultValue: 'Picked for you, {{name}}' })
+                    : t('home.pickedForYou', 'Picked for you')}
                 </h2>
                 <p className="text-sm sm:text-base text-on-surface-variant mt-1">
-                  {t('home.recommendedDesc', 'Picks from movies you rated, with a confidence score.')}
+                  {t('home.recommendedDesc', "Based on what you've rated and watched.")}
                 </p>
               </div>
               <Link to="/my-ratings" className="text-sm font-semibold text-primary hover:underline shrink-0 min-h-[36px] inline-flex items-center">
@@ -500,59 +553,43 @@ export const Home: React.FC = () => {
               </Link>
             </div>
 
-            {/* ── Top-K & Recommendation Filter Controls ── */}
+            {/* ── Recommendation Filter Controls ── */}
             {topKState === 'ready' && topK.length > 0 && (
               <div className="mb-6 p-4 rounded-xl bg-surface-container-low border border-outline-variant/30 flex flex-col gap-4">
                 <div className="flex flex-wrap items-center justify-between gap-4">
-                  {/* Top-K Selector */}
+                  {/* Show Me Preset Selector */}
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-bold uppercase tracking-wider text-on-surface-variant flex items-center gap-1.5">
+                    <span className="text-xs font-semibold text-on-surface-variant flex items-center gap-1.5">
                       <SlidersHorizontal size={14} className="text-primary" />
-                      Top-K:
+                      {t('home.showMe', 'Show me:')}
                     </span>
-                    <div className="inline-flex rounded-lg bg-surface-container-high p-0.5 border border-outline-variant/20">
-                      {[3, 5, 10, 20].map((k) => (
+                    <div className="inline-flex flex-wrap rounded-lg bg-surface-container-high p-0.5 border border-outline-variant/20 gap-0.5">
+                      {PICK_PRESETS.map((preset) => (
                         <button
-                          key={k}
+                          key={preset.k}
                           type="button"
-                          onClick={() => setTopKLimit(k)}
+                          onClick={() => setTopKLimit(preset.k)}
                           className={`px-3 py-1 rounded-md text-xs font-semibold transition-all ${
-                            topKLimit === k
+                            topKLimit === preset.k
                               ? 'bg-primary text-on-primary shadow-sm'
                               : 'text-on-surface-variant hover:text-on-surface'
                           }`}
                         >
-                          Top {k}
+                          {t(preset.labelKey, preset.defaultValue)}
                         </button>
                       ))}
                     </div>
-                    {/* Custom K Number Input */}
-                    <div className="flex items-center gap-1">
-                      <span className="text-xs text-on-surface-variant font-medium">K =</span>
-                      <input
-                        type="number"
-                        min={1}
-                        max={50}
-                        value={topKLimit}
-                        onChange={(e) => {
-                          const val = parseInt(e.target.value, 10);
-                          if (!isNaN(val)) setTopKLimit(Math.max(1, Math.min(50, val)));
-                        }}
-                        className="w-14 px-2 py-1 text-xs font-semibold bg-surface-container-high border border-outline-variant/40 rounded-md text-on-surface text-center focus:outline-none focus:ring-1 focus:ring-primary"
-                        title="Custom Top-K (1-50)"
-                      />
-                    </div>
                   </div>
 
-                  {/* Reset Filters Button */}
+                  {/* Clear Filters Button */}
                   {hasActiveFilters && (
                     <button
                       type="button"
                       onClick={handleResetFilters}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:text-primary/80 transition-colors"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline transition-colors"
                     >
                       <RotateCcw size={12} />
-                      {t('home.resetFilters', 'Reset filters')}
+                      {t('home.resetFilters', 'Clear filters')}
                     </button>
                   )}
                 </div>
@@ -569,57 +606,71 @@ export const Home: React.FC = () => {
                       onChange={(e) => setSelectedGenre(e.target.value)}
                       className="w-full px-3 py-1.5 text-xs bg-surface-container-high border border-outline-variant/40 rounded-lg text-on-surface focus:outline-none focus:ring-1 focus:ring-primary"
                     >
-                      <option value="">{t('home.allGenres', 'All Genres')}</option>
+                      <option value="">{t('home.allGenres', 'Any genre')}</option>
                       {availableGenres.map((g) => (
                         <option key={g} value={g}>{g}</option>
                       ))}
                     </select>
                   </div>
 
-                  {/* Release Year Range Slider */}
+                  {/* Release Year Control */}
                   <div className="flex flex-col justify-center">
                     <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-on-surface-variant mb-1">
                       <span>{t('home.filterYear', 'Release Year')}</span>
-                      <span className="text-primary font-bold">{yearRange[0]} – {yearRange[1]}</span>
+                      <span className="text-primary font-bold">
+                        {minCatalogYear === maxCatalogYear
+                          ? minCatalogYear
+                          : yearRange[0] === yearRange[1]
+                            ? yearRange[0]
+                            : `${yearRange[0]} – ${yearRange[1]}`}
+                      </span>
                     </div>
-                    <div className="relative h-6 flex items-center">
-                      <div className="absolute w-full h-1.5 bg-surface-container-highest rounded-full" />
-                      <div
-                        className="absolute h-1.5 bg-primary rounded-full"
-                        style={{
-                          left: `${Math.max(0, Math.min(100, ((yearRange[0] - minCatalogYear) / Math.max(1, maxCatalogYear - minCatalogYear)) * 100))}%`,
-                          right: `${Math.max(0, Math.min(100, 100 - ((yearRange[1] - minCatalogYear) / Math.max(1, maxCatalogYear - minCatalogYear)) * 100))}%`
-                        }}
-                      />
-                      <input
-                        type="range"
-                        min={minCatalogYear}
-                        max={maxCatalogYear}
-                        value={yearRange[0]}
-                        onChange={(e) => {
-                          const val = Math.min(Number(e.target.value), yearRange[1]);
-                          setYearRange([val, yearRange[1]]);
-                        }}
-                        className="absolute w-full pointer-events-none appearance-none bg-transparent accent-primary [&::-webkit-slider-thumb]:pointer-events-auto [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:h-4 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-primary [&::-webkit-slider-thumb]:cursor-pointer [&::-moz-range-thumb]:pointer-events-auto [&::-moz-range-thumb]:w-4 [&::-moz-range-thumb]:h-4 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:bg-primary [&::-moz-range-thumb]:cursor-pointer"
-                        title={`From year ${yearRange[0]}`}
-                      />
-                      <input
-                        type="range"
-                        min={minCatalogYear}
-                        max={maxCatalogYear}
-                        value={yearRange[1]}
-                        onChange={(e) => {
-                          const val = Math.max(Number(e.target.value), yearRange[0]);
-                          setYearRange([yearRange[0], val]);
-                        }}
-                        className="absolute w-full pointer-events-none appearance-none bg-transparent accent-primary [&::-webkit-slider-thumb]:pointer-events-auto [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:h-4 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-primary [&::-webkit-slider-thumb]:cursor-pointer [&::-moz-range-thumb]:pointer-events-auto [&::-moz-range-thumb]:w-4 [&::-moz-range-thumb]:h-4 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:bg-primary [&::-moz-range-thumb]:cursor-pointer"
-                        title={`To year ${yearRange[1]}`}
-                      />
-                    </div>
-                    <div className="flex justify-between text-[10px] text-on-surface-variant font-medium">
-                      <span>{minCatalogYear}</span>
-                      <span>{maxCatalogYear}</span>
-                    </div>
+                    {minCatalogYear === maxCatalogYear ? (
+                      <div className="px-3 py-1.5 text-xs bg-surface-container-high/70 border border-outline-variant/30 rounded-lg text-on-surface-variant">
+                        {t('home.singleCatalogYear', { year: minCatalogYear, defaultValue: 'All from {{year}}' })}
+                      </div>
+                    ) : (
+                      <>
+                        <div className="relative h-6 flex items-center">
+                          <div className="absolute w-full h-1.5 bg-surface-container-highest rounded-full" />
+                          <div
+                            className="absolute h-1.5 bg-primary rounded-full"
+                            style={{
+                              left: `${Math.max(0, Math.min(100, ((yearRange[0] - minCatalogYear) / Math.max(1, maxCatalogYear - minCatalogYear)) * 100))}%`,
+                              right: `${Math.max(0, Math.min(100, 100 - ((yearRange[1] - minCatalogYear) / Math.max(1, maxCatalogYear - minCatalogYear)) * 100))}%`
+                            }}
+                          />
+                          <input
+                            type="range"
+                            min={minCatalogYear}
+                            max={maxCatalogYear}
+                            value={yearRange[0]}
+                            onChange={(e) => {
+                              const val = Math.min(Number(e.target.value), yearRange[1]);
+                              setYearRange([val, yearRange[1]]);
+                            }}
+                            className="absolute w-full pointer-events-none appearance-none bg-transparent accent-primary [&::-webkit-slider-thumb]:pointer-events-auto [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:h-4 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-primary [&::-webkit-slider-thumb]:cursor-pointer [&::-moz-range-thumb]:pointer-events-auto [&::-moz-range-thumb]:w-4 [&::-moz-range-thumb]:h-4 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:bg-primary [&::-moz-range-thumb]:cursor-pointer"
+                            title={`From year ${yearRange[0]}`}
+                          />
+                          <input
+                            type="range"
+                            min={minCatalogYear}
+                            max={maxCatalogYear}
+                            value={yearRange[1]}
+                            onChange={(e) => {
+                              const val = Math.max(Number(e.target.value), yearRange[0]);
+                              setYearRange([yearRange[0], val]);
+                            }}
+                            className="absolute w-full pointer-events-none appearance-none bg-transparent accent-primary [&::-webkit-slider-thumb]:pointer-events-auto [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:h-4 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-primary [&::-webkit-slider-thumb]:cursor-pointer [&::-moz-range-thumb]:pointer-events-auto [&::-moz-range-thumb]:w-4 [&::-moz-range-thumb]:h-4 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:bg-primary [&::-moz-range-thumb]:cursor-pointer"
+                            title={`To year ${yearRange[1]}`}
+                          />
+                        </div>
+                        <div className="flex justify-between text-[10px] text-on-surface-variant font-medium">
+                          <span>{minCatalogYear}</span>
+                          <span>{maxCatalogYear}</span>
+                        </div>
+                      </>
+                    )}
                   </div>
 
                   {/* Country / Region Select */}
@@ -632,7 +683,7 @@ export const Home: React.FC = () => {
                       onChange={(e) => setSelectedCountry(e.target.value)}
                       className="w-full px-3 py-1.5 text-xs bg-surface-container-high border border-outline-variant/40 rounded-lg text-on-surface focus:outline-none focus:ring-1 focus:ring-primary"
                     >
-                      <option value="">{t('home.allCountries', 'All Countries')}</option>
+                      <option value="">{t('home.allCountries', 'Anywhere')}</option>
                       {availableCountryOptions.map((c) => (
                         <option key={c.name} value={c.name}>
                           {c.labelVi ? `${c.labelVi} (${c.labelEn})` : c.name}
@@ -643,15 +694,44 @@ export const Home: React.FC = () => {
                 </div>
 
                 {/* Status / count info */}
-                <div className="flex items-center justify-between text-xs text-on-surface-variant">
-                  <span>
-                    {t('home.showingPicks', {
-                      shown: filteredTopK.length,
-                      total: totalMatchingRecs,
-                      k: topKLimit
-                    })}
-                  </span>
-                  {selectedGenre && <span className="bg-primary/10 text-primary px-2 py-0.5 rounded text-[11px] font-medium">{selectedGenre}</span>}
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-on-surface-variant">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span>
+                      {!hasCriteriaFilters
+                        ? (filteredTopK.length === 1
+                          ? t('home.picksCountOne', '1 pick for you')
+                          : t('home.picksCountMany', { count: filteredTopK.length, defaultValue: '{{count}} picks for you' }))
+                        : filteredTopK.length < totalMatchingRecs
+                          ? t('home.picksFilteredSubset', {
+                            shown: filteredTopK.length,
+                            total: totalMatchingRecs,
+                            defaultValue: 'Showing {{shown}} of {{total}} picks matching your filters',
+                          })
+                          : filteredTopK.length === 1
+                            ? t('home.picksFilteredOne', '1 pick matches your filters')
+                            : t('home.picksFilteredMany', {
+                              count: filteredTopK.length,
+                              defaultValue: '{{count}} picks match your filters',
+                            })}
+                    </span>
+                    {hasCriteriaFilters && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <button
+                          type="button"
+                          onClick={handleResetFilters}
+                          className="text-blue-600 dark:text-blue-400 hover:underline font-semibold"
+                        >
+                          {t('home.resetFilters', 'Clear filters')}
+                        </button>
+                      </>
+                    )}
+                  </div>
+                  {selectedGenre && (
+                    <span className="bg-primary/10 text-primary px-2 py-0.5 rounded text-[11px] font-medium">
+                      {selectedGenre}
+                    </span>
+                  )}
                 </div>
               </div>
             )}
@@ -661,7 +741,18 @@ export const Home: React.FC = () => {
             )}
 
             {topKState === 'ready' && topK.length === 0 && (
-              <p className="text-sm text-on-surface-variant mb-8">{t('home.topKEmpty', 'No showing movies to recommend yet.')}</p>
+              <div className="p-6 sm:p-8 text-center bg-surface-container-low rounded-xl border border-outline-variant/30 mb-8">
+                <p className="text-sm font-semibold text-on-surface mb-3">
+                  {t('home.topKEmpty', "Rate a few movies and we'll find ones you'll love.")}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => submitSearch('')}
+                  className="px-4 py-2 min-h-[36px] bg-primary text-on-primary rounded-lg text-xs font-semibold hover:opacity-90 inline-flex items-center gap-1.5"
+                >
+                  {t('home.browseMoviesToRate', 'Browse movies to rate')}
+                </button>
+              </div>
             )}
 
             {topKState === 'ready' && topK.length > 0 && filteredTopK.length === 0 && (
@@ -679,7 +770,7 @@ export const Home: React.FC = () => {
                     className="px-4 py-2 min-h-[36px] bg-primary text-on-primary rounded-lg text-xs font-semibold hover:opacity-90 inline-flex items-center gap-1.5"
                   >
                     <RotateCcw size={12} />
-                    {t('home.resetFilters', 'Reset filters')}
+                    {t('home.resetFilters', 'Clear filters')}
                   </button>
                 )}
               </div>
@@ -687,10 +778,12 @@ export const Home: React.FC = () => {
 
             {topKState === 'ready' && filteredTopK.length > 0 && (
               <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6 mb-10 sm:mb-12">
-                {filteredTopK.map((rec) => {
-                  const match = Math.round(Math.min(100, Math.max(0, rec.predictedRating * 20)));
-                  const confidence = Math.round(Math.min(100, Math.max(0, 100 - rec.uncertaintyScore)));
-                  const fullMovie = backendMovies.find(m => m.id === rec.movieId);
+                {filteredTopK.map(({ rec, fullMovie, presentation }) => {
+                  const exactScoresText = t('home.exactScores', {
+                    match: presentation.match,
+                    confidence: presentation.confidence,
+                    defaultValue: '{{match}}% match · {{confidence}}% confidence',
+                  });
                   return (
                     <article key={rec.movieId} className="group rounded-xl overflow-hidden bg-surface-container-lowest border border-outline-variant hover:shadow-xl transition-shadow flex flex-col">
                       <Link to={`/movies/${rec.movieId}`}>
@@ -705,30 +798,55 @@ export const Home: React.FC = () => {
                               target.src = genericPoster;
                             }}
                           />
-                          <div className="absolute top-2 right-2 px-2 py-0.5 rounded bg-black/60 backdrop-blur-md text-amber-400 text-[10px] sm:text-xs font-bold border border-white/10">
-                            {t('home.match', 'Match')} {match}%
+                          <div
+                            title={exactScoresText}
+                            className={`absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-bold border shadow-md backdrop-blur-md inline-flex items-center gap-1.5 ${presentation.badgeClassName}`}
+                          >
+                            {renderBadgeIcon(presentation.tier)}
+                            <span>{t(presentation.badgeLabelKey, presentation.badgeLabelDefault)}</span>
                           </div>
                         </div>
                       </Link>
-                      <div className="p-3 sm:p-4 space-y-1.5 sm:space-y-2 flex-1">
-                        <Link to={`/movies/${rec.movieId}`} className="font-bold text-sm sm:text-base leading-tight hover:opacity-90 line-clamp-2 block">
-                          {rec.title}
-                        </Link>
-                        {fullMovie && (
-                          <p className="text-xs text-on-surface-variant line-clamp-1">
-                            {fullMovie.genres?.join(', ') || 'Movie'}
-                            {fullMovie.releaseDate ? ` • ${new Date(fullMovie.releaseDate).getFullYear()}` : ''}
-                            {fullMovie.region ? ` • ${fullMovie.region}` : ''}
-                          </p>
-                        )}
-                        <p className="text-xs text-on-surface-variant">
-                          {t('home.confidence', 'Confidence')} {confidence}%
-                        </p>
-                        {rec.nearestMovieId != null && rec.nearestMovieTitle && (
-                          <Link to={`/movies/${rec.nearestMovieId}`} className="text-xs text-primary hover:underline line-clamp-2 block">
-                            {t('home.becauseRated', { title: rec.nearestMovieTitle })}
+                      <div className="p-3 sm:p-4 flex flex-col flex-1">
+                        <div className="space-y-1.5">
+                          <Link
+                            to={`/movies/${rec.movieId}`}
+                            className="font-bold text-sm sm:text-base leading-tight text-on-surface hover:text-blue-600 dark:hover:text-blue-400 transition-colors line-clamp-2 block"
+                          >
+                            {rec.title}
                           </Link>
-                        )}
+                          {fullMovie && (
+                            <p className="text-xs text-on-surface-variant line-clamp-1">
+                              {fullMovie.genres?.join(', ') || 'Movie'}
+                              {fullMovie.releaseDate ? ` • ${new Date(fullMovie.releaseDate).getFullYear()}` : ''}
+                              {fullMovie.region ? ` • ${fullMovie.region}` : ''}
+                            </p>
+                          )}
+                          {presentation.reason.linkMovieId != null ? (
+                            <Link
+                              to={`/movies/${presentation.reason.linkMovieId}`}
+                              className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline line-clamp-2 block"
+                            >
+                              {t(presentation.reason.key, {
+                                ...presentation.reason.params,
+                                defaultValue: presentation.reason.defaultValue,
+                              })}
+                            </Link>
+                          ) : (
+                            <p className="text-xs text-on-surface-variant line-clamp-2">
+                              {t(presentation.reason.key, {
+                                ...presentation.reason.params,
+                                defaultValue: presentation.reason.defaultValue,
+                              })}
+                            </p>
+                          )}
+                        </div>
+                        <p
+                          data-testid="rec-exact-scores"
+                          className="pt-2 mt-auto text-[11px] leading-tight text-slate-500 dark:text-slate-400 tabular-nums opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-200"
+                        >
+                          {exactScoresText}
+                        </p>
                       </div>
                     </article>
                   );
@@ -757,7 +875,7 @@ export const Home: React.FC = () => {
                   )}
                 </h2>
                 <p className="text-sm sm:text-base text-on-surface-variant mt-1">
-                  {user ? t('home.recommendedDesc', 'Picks from movies you rated, with a confidence score.') : t('home.popularDesc', 'Trending movies everyone is watching.')}
+                  {user ? t('home.recommendedDesc', "Based on what you've rated and watched.") : t('home.popularDesc', 'Trending movies everyone is watching.')}
                 </p>
                 {!user && (
                   <Link to="/login" className="inline-flex items-center min-h-[36px] text-sm font-semibold text-primary mt-1 hover:underline">
