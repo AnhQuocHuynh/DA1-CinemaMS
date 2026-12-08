@@ -1,11 +1,14 @@
 package com.uit.cinema.recommendation.messaging;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.uit.cinema.recommendation.graph.RecommendationGraphSchemaInitializer;
 import org.neo4j.driver.Driver;
 import org.neo4j.driver.Session;
 import org.neo4j.driver.TransactionContext;
 import org.neo4j.driver.Values;
 import org.neo4j.driver.exceptions.ClientException;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Repository;
 
@@ -105,9 +108,26 @@ public class Neo4jRecommendationEventProjectionStore implements RecommendationEv
         """;
 
     private final Driver driver;
+    private final RecommendationGraphSchemaInitializer schemaInitializer;
 
     public Neo4jRecommendationEventProjectionStore(Driver driver) {
+        this(driver, (RecommendationGraphSchemaInitializer) null);
+    }
+
+    @Autowired
+    public Neo4jRecommendationEventProjectionStore(
+        Driver driver,
+        ObjectProvider<RecommendationGraphSchemaInitializer> schemaInitializerProvider
+    ) {
+        this(driver, schemaInitializerProvider != null ? schemaInitializerProvider.getIfAvailable() : null);
+    }
+
+    public Neo4jRecommendationEventProjectionStore(
+        Driver driver,
+        RecommendationGraphSchemaInitializer schemaInitializer
+    ) {
         this.driver = driver;
+        this.schemaInitializer = schemaInitializer;
     }
 
     @Override
@@ -116,6 +136,10 @@ public class Neo4jRecommendationEventProjectionStore implements RecommendationEv
         String eventType = requiredText(envelope, "eventType");
         Instant occurredAt = Instant.parse(requiredText(envelope, "occurredAt"));
         JsonNode payload = requiredObject(envelope, "payload");
+
+        if (schemaInitializer != null) {
+            schemaInitializer.ensureInitialized();
+        }
 
         try (Session session = driver.session()) {
             return session.executeWrite(transaction -> {
