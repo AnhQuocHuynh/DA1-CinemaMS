@@ -126,7 +126,7 @@ export const StaffSettings: React.FC = () => {
                 </div>
                 <div>
                   <h3 className="text-sm font-bold text-on-surface">Tiếng Việt</h3>
-                  <p className="text-xs text-on-surface-variant">Giao diện tiếng Việt chuẩn</p>
+                  <p className="text-xs text-on-surface-variant">{t('staffSettings.viDesc', 'Standard Vietnamese interface')}</p>
                 </div>
               </div>
               {isVi && (
@@ -151,7 +151,7 @@ export const StaffSettings: React.FC = () => {
                 </div>
                 <div>
                   <h3 className="text-sm font-bold text-on-surface">English</h3>
-                  <p className="text-xs text-on-surface-variant">Standard English interface</p>
+                  <p className="text-xs text-on-surface-variant">{t('staffSettings.enDesc', 'Standard English interface')}</p>
                 </div>
               </div>
               {!isVi && (

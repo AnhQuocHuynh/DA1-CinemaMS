@@ -835,7 +835,7 @@ export const RentalManagementView: React.FC<RentalManagementViewProps> = ({ mode
                       type="button"
                       disabled={isActionBusy}
                       onClick={() => handleCancelConfirmed(rental)}
-                      className="w-full min-h-[40px] px-3 py-2 rounded-lg text-xs font-bold bg-amber-600/10 text-amber-700 border border-amber-500/30 flex items-center justify-center gap-1 disabled:opacity-50"
+                      className="w-full min-h-[40px] px-3 py-2 rounded-lg text-xs font-bold bg-amber-600/10 text-amber-700 dark:text-amber-300 border border-amber-500/30 flex items-center justify-center gap-1 disabled:opacity-50"
                     >
                       <Ban className="w-3.5 h-3.5" />
                       <span>{t('rentalManagement.cancelIssueRefund', 'Cancel (Issue Refund)')}</span>

@@ -6,6 +6,7 @@ import {
   CreateShowtimePayload,
 } from '../types/schedule';
 import { showtimeService } from '../services/showtimeService';
+import i18n from 'i18next';
 import {
   detectConflicts,
   getOperatingRange,
@@ -265,7 +266,7 @@ export function useAutoShowtime(currentDate?: string): UseAutoShowtimeReturn {
             await showtimeService.createShowtime(payload);
             successCount++;
           } catch (err: any) {
-            const msg = err?.response?.data?.message || err?.message || 'Failed to create showtime';
+            const msg = err?.response?.data?.message || err?.message || i18n.t('autoShowtime.createShowtimeError', 'Failed to create showtime');
             failedPayloads.push({ payload, error: msg });
           }
         }
@@ -330,7 +331,7 @@ export function useAutoShowtime(currentDate?: string): UseAutoShowtimeReturn {
           const dayBlocks = dailyBlocks[date] || [];
 
           if (dayBlocks.some((b) => b.isConflict)) {
-            errors.push(`Conflicts on ${date}. Skipped.`);
+            errors.push(i18n.t('autoShowtime.conflictsSkipped', { date, defaultValue: 'Conflicts on {{date}}. Skipped.' }));
             totalFailed += dayBlocks.length;
             continue;
           }
@@ -364,7 +365,7 @@ export function useAutoShowtime(currentDate?: string): UseAutoShowtimeReturn {
               await showtimeService.createShowtime(payload);
               totalPublished++;
             } catch (err: any) {
-              const msg = err?.response?.data?.message || err?.message || 'Failed to create showtime';
+              const msg = err?.response?.data?.message || err?.message || i18n.t('autoShowtime.createShowtimeError', 'Failed to create showtime');
               dayFailedPayloads.push({ payload, error: msg });
               totalFailed++;
             }

@@ -1,7 +1,10 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { Menu, Search } from 'lucide-react';
 import { useAdminLayout } from './AdminLayout';
+import { LanguageSwitcher } from '../LanguageSwitcher';
+import { ThemeToggle } from '../ThemeToggle';
 
 interface AdminTopBarLink {
   label: string;
@@ -25,6 +28,7 @@ export const AdminTopBar: React.FC<AdminTopBarProps> = ({
   onSearchChange,
   actions,
 }) => {
+  const { t } = useTranslation();
   const { openMobileSidebar } = useAdminLayout();
 
   return (
@@ -33,7 +37,7 @@ export const AdminTopBar: React.FC<AdminTopBarProps> = ({
         <button
           type="button"
           onClick={openMobileSidebar}
-          aria-label="Open navigation"
+          aria-label={t('common.openNavigation', 'Open navigation')}
           className="md:hidden p-2 -ml-2 rounded-lg text-on-surface-variant hover:bg-surface-container-high shrink-0"
         >
           <Menu className="w-5 h-5" />
@@ -42,7 +46,7 @@ export const AdminTopBar: React.FC<AdminTopBarProps> = ({
         <span className="font-bold text-sm sm:text-base text-on-surface truncate">{title}</span>
 
         {navLinks && navLinks.length > 0 && (
-          <nav className="hidden sm:flex items-center gap-1 ml-4" aria-label="Quick navigation">
+          <nav className="hidden sm:flex items-center gap-1 ml-4" aria-label={t('common.quickNavigation', 'Quick navigation')}>
             {navLinks.map((link) => (
               <NavLink
                 key={link.to}
@@ -62,7 +66,7 @@ export const AdminTopBar: React.FC<AdminTopBarProps> = ({
         )}
       </div>
 
-      <div className="flex items-center gap-3 shrink-0">
+      <div className="flex items-center gap-2 sm:gap-3 shrink-0">
         {onSearchChange && (
           <div className="hidden lg:flex items-center gap-2 bg-surface-container px-3 py-1.5 rounded-lg border border-outline-variant/40 w-64">
             <Search className="w-3.5 h-3.5 text-on-surface-variant shrink-0" />
@@ -70,11 +74,13 @@ export const AdminTopBar: React.FC<AdminTopBarProps> = ({
               type="search"
               value={searchValue ?? ''}
               onChange={(e) => onSearchChange(e.target.value)}
-              placeholder={searchPlaceholder || 'Search...'}
+              placeholder={searchPlaceholder || t('common.searchGeneric', 'Search...')}
               className="w-full bg-transparent border-none outline-none text-xs text-on-surface placeholder:text-on-surface-variant/60"
             />
           </div>
         )}
+        <LanguageSwitcher />
+        <ThemeToggle />
         {actions}
       </div>
     </header>

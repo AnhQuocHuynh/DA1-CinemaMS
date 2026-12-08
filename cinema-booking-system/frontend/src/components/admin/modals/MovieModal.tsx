@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useToast } from '../../../contexts/ToastContext';
 import { uploadImageToCloudinary, uploadVideoToCloudinary } from '../../../utils/cloudinary';
 import { movieService } from '../../../services/movieService';
@@ -12,6 +13,7 @@ interface MovieModalProps {
 }
 
 export const MovieModal: React.FC<MovieModalProps> = ({ isOpen, onClose, onSubmit, initialData }) => {
+  const { t } = useTranslation();
   const { addToast } = useToast();
   const [formData, setFormData] = useState({
     title: '',
@@ -165,10 +167,10 @@ export const MovieModal: React.FC<MovieModalProps> = ({ isOpen, onClose, onSubmi
     try {
       const url = await uploadImageToCloudinary(file);
       setFormData((prev) => ({ ...prev, posterUrl: url }));
-      addToast('Image uploaded successfully', 'success');
+      addToast(t('adminMovieModal.imageUploadSuccess', 'Image uploaded successfully'), 'success');
     } catch (err: any) {
       console.warn('Cloudinary upload failed', err);
-      addToast(err?.message || 'Image upload failed. Please configure Cloudinary or paste a poster URL.', 'error');
+      addToast(err?.message || t('adminMovieModal.imageUploadError', 'Image upload failed. Please configure Cloudinary or paste a poster URL.'), 'error');
     } finally {
       setIsUploadingPoster(false);
     }
@@ -182,9 +184,9 @@ export const MovieModal: React.FC<MovieModalProps> = ({ isOpen, onClose, onSubmi
     try {
       const url = await uploadVideoToCloudinary(file);
       setFormData((prev) => ({ ...prev, trailerUrl: url }));
-      addToast('Video uploaded successfully', 'success');
+      addToast(t('adminMovieModal.videoUploadSuccess', 'Video uploaded successfully'), 'success');
     } catch (err: any) {
-      addToast(err?.message || 'Failed to upload video', 'error');
+      addToast(err?.message || t('adminMovieModal.videoUploadError', 'Failed to upload video'), 'error');
     } finally {
       setIsUploadingTrailer(false);
     }
@@ -207,7 +209,7 @@ export const MovieModal: React.FC<MovieModalProps> = ({ isOpen, onClose, onSubmi
           : [...prev.genreIds, existing.id],
       }));
       setNewGenreName('');
-      addToast(`Genre "${existing.name}" selected`, 'info');
+      addToast(t('adminMovieModal.genreSelected', { name: existing.name, defaultValue: 'Genre "{{name}}" selected' }), 'info');
       return;
     }
 
@@ -217,9 +219,9 @@ export const MovieModal: React.FC<MovieModalProps> = ({ isOpen, onClose, onSubmi
       setAvailableGenres((prev) => [...prev, addedGenre]);
       setFormData((prev) => ({ ...prev, genreIds: [...prev.genreIds, addedGenre.id] }));
       setNewGenreName('');
-      addToast('Genre added successfully', 'success');
+      addToast(t('adminMovieModal.genreAddSuccess', 'Genre added successfully'), 'success');
     } catch (err: any) {
-      addToast(err?.message || 'Failed to add genre', 'error');
+      addToast(err?.message || t('adminMovieModal.genreAddError', 'Failed to add genre'), 'error');
     } finally {
       setIsAddingGenre(false);
     }
@@ -229,7 +231,7 @@ export const MovieModal: React.FC<MovieModalProps> = ({ isOpen, onClose, onSubmi
     e.preventDefault();
     
     // Strict Validation
-    if (!formData.title.trim()) return addToast('Title is required', 'error');
+    if (!formData.title.trim()) return addToast(t('adminMovieModal.titleRequired', 'Title is required'), 'error');
 
     const finalDuration = Number(formData.durationMinutes) > 0 ? Number(formData.durationMinutes) : 120;
     const finalReleaseDate = formData.releaseDate || new Date().toISOString().split('T')[0];
@@ -250,10 +252,15 @@ export const MovieModal: React.FC<MovieModalProps> = ({ isOpen, onClose, onSubmi
         actors: formData.actors?.trim() || null,
         imdbRating: finalImdb
       });
-      addToast(`Movie successfully ${initialData ? 'updated' : 'added'}!`, 'success');
+      addToast(
+        initialData
+          ? t('adminMovieModal.updateSuccess', 'Movie successfully updated!')
+          : t('adminMovieModal.addSuccess', 'Movie successfully added!'),
+        'success'
+      );
       onClose();
     } catch (err: any) {
-      addToast(err?.message || 'Failed to save movie', 'error');
+      addToast(err?.message || t('adminMovieModal.saveError', 'Failed to save movie'), 'error');
     } finally {
       setIsSubmitting(false);
     }
@@ -265,8 +272,8 @@ export const MovieModal: React.FC<MovieModalProps> = ({ isOpen, onClose, onSubmi
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-fade-in">
       <div className="bg-surface-container-lowest w-full max-w-2xl rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
         <div className="px-6 py-4 border-b border-surface-container flex items-center justify-between bg-surface-container-low/50">
-          <h2 className="text-xl font-bold text-on-surface">{initialData ? 'Edit Movie' : 'Add New Movie'}</h2>
-          <button onClick={onClose} className="text-on-surface-variant hover:text-error transition-colors p-1 rounded-md hover:bg-surface-container">
+          <h2 className="text-xl font-bold text-on-surface">{initialData ? t('adminMovieModal.editTitle', 'Edit Movie') : t('adminMovieModal.addTitle', 'Add New Movie')}</h2>
+          <button onClick={onClose} aria-label={t('common.close', 'Close')} className="text-on-surface-variant hover:text-error transition-colors p-1 rounded-md hover:bg-surface-container">
             ✕
           </button>
         </div>
@@ -275,23 +282,23 @@ export const MovieModal: React.FC<MovieModalProps> = ({ isOpen, onClose, onSubmi
           <form id="movie-form" onSubmit={handleSubmit} className="space-y-5">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               <div className="space-y-1 md:col-span-2">
-                <label className="text-xs font-bold uppercase tracking-widest text-on-surface-variant">Movie Title <span className="text-error">*</span></label>
-                <input required type="text" name="title" value={formData.title} onChange={handleChange} className="w-full bg-surface-container-highest border-none rounded-lg p-3 text-sm focus:ring-1 focus:ring-primary outline-none" placeholder="e.g. Inception" />
+                <label className="text-xs font-bold uppercase tracking-widest text-on-surface-variant">{t('adminMovieModal.movieTitle', 'Movie Title')} <span className="text-error">*</span></label>
+                <input required type="text" name="title" value={formData.title} onChange={handleChange} className="w-full bg-surface-container-highest border-none rounded-lg p-3 text-sm text-on-surface focus:ring-1 focus:ring-primary outline-none" placeholder={t('adminMovieModal.titlePlaceholder', 'e.g. Inception')} />
               </div>
               
               <div className="space-y-1">
-                <label className="text-xs font-bold uppercase tracking-widest text-on-surface-variant">Duration (mins) <span className="text-error">*</span></label>
-                <input required type="number" min="1" name="durationMinutes" value={formData.durationMinutes} onChange={handleChange} className="w-full bg-surface-container-highest border-none rounded-lg p-3 text-sm focus:ring-1 focus:ring-primary outline-none" placeholder="e.g. 148" />
+                <label className="text-xs font-bold uppercase tracking-widest text-on-surface-variant">{t('adminMovieModal.duration', 'Duration (mins)')} <span className="text-error">*</span></label>
+                <input required type="number" min="1" name="durationMinutes" value={formData.durationMinutes} onChange={handleChange} className="w-full bg-surface-container-highest border-none rounded-lg p-3 text-sm text-on-surface focus:ring-1 focus:ring-primary outline-none" placeholder={t('adminMovieModal.durationPlaceholder', 'e.g. 148')} />
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-bold uppercase tracking-widest text-on-surface-variant">Release Date <span className="text-error">*</span></label>
-                <input required type="date" name="releaseDate" value={formData.releaseDate} onChange={handleChange} className="w-full bg-surface-container-highest border-none rounded-lg p-3 text-sm focus:ring-1 focus:ring-primary outline-none" />
+                <label className="text-xs font-bold uppercase tracking-widest text-on-surface-variant">{t('adminMovieModal.releaseDate', 'Release Date')} <span className="text-error">*</span></label>
+                <input required type="date" name="releaseDate" value={formData.releaseDate} onChange={handleChange} className="w-full bg-surface-container-highest border-none rounded-lg p-3 text-sm text-on-surface focus:ring-1 focus:ring-primary outline-none" />
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-bold uppercase tracking-widest text-on-surface-variant">Age Rating</label>
-                <select name="ageRating" value={formData.ageRating} onChange={handleChange} className="w-full bg-surface-container-highest border-none rounded-lg p-3 text-sm focus:ring-1 focus:ring-primary outline-none">
+                <label className="text-xs font-bold uppercase tracking-widest text-on-surface-variant">{t('adminMovieModal.ageRating', 'Age Rating')}</label>
+                <select name="ageRating" value={formData.ageRating} onChange={handleChange} className="w-full bg-surface-container-highest border-none rounded-lg p-3 text-sm text-on-surface focus:ring-1 focus:ring-primary outline-none">
                   <option value="G">G</option>
                   <option value="PG">PG</option>
                   <option value="PG-13">PG-13</option>
@@ -301,13 +308,13 @@ export const MovieModal: React.FC<MovieModalProps> = ({ isOpen, onClose, onSubmi
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-bold uppercase tracking-widest text-on-surface-variant">Language</label>
-                <input type="text" name="language" value={formData.language} onChange={handleChange} className="w-full bg-surface-container-highest border-none rounded-lg p-3 text-sm focus:ring-1 focus:ring-primary outline-none" placeholder="e.g. English" />
+                <label className="text-xs font-bold uppercase tracking-widest text-on-surface-variant">{t('adminMovieModal.language', 'Language')}</label>
+                <input type="text" name="language" value={formData.language} onChange={handleChange} className="w-full bg-surface-container-highest border-none rounded-lg p-3 text-sm text-on-surface focus:ring-1 focus:ring-primary outline-none" placeholder={t('adminMovieModal.languagePlaceholder', 'e.g. English')} />
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-bold uppercase tracking-widest text-on-surface-variant">Country / Region</label>
-                <input list="country-suggestions" type="text" name="region" value={formData.region} onChange={handleChange} className="w-full bg-surface-container-highest border-none rounded-lg p-3 text-sm focus:ring-1 focus:ring-primary outline-none" placeholder="e.g. USA, Vietnam, South Korea..." />
+                <label className="text-xs font-bold uppercase tracking-widest text-on-surface-variant">{t('adminMovieModal.region', 'Country / Region')}</label>
+                <input list="country-suggestions" type="text" name="region" value={formData.region} onChange={handleChange} className="w-full bg-surface-container-highest border-none rounded-lg p-3 text-sm text-on-surface focus:ring-1 focus:ring-primary outline-none" placeholder={t('adminMovieModal.regionPlaceholder', 'e.g. USA, Vietnam, South Korea...')} />
                 <datalist id="country-suggestions">
                   <option value="Vietnam" />
                   <option value="USA" />
@@ -327,44 +334,44 @@ export const MovieModal: React.FC<MovieModalProps> = ({ isOpen, onClose, onSubmi
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-bold uppercase tracking-widest text-on-surface-variant">Director</label>
-                <input type="text" name="director" value={formData.director} onChange={handleChange} className="w-full bg-surface-container-highest border-none rounded-lg p-3 text-sm focus:ring-1 focus:ring-primary outline-none" placeholder="e.g. Christopher Nolan" />
+                <label className="text-xs font-bold uppercase tracking-widest text-on-surface-variant">{t('adminMovieModal.director', 'Director')}</label>
+                <input type="text" name="director" value={formData.director} onChange={handleChange} className="w-full bg-surface-container-highest border-none rounded-lg p-3 text-sm text-on-surface focus:ring-1 focus:ring-primary outline-none" placeholder={t('adminMovieModal.directorPlaceholder', 'e.g. Christopher Nolan')} />
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-bold uppercase tracking-widest text-on-surface-variant">IMDb Rating (0.0 - 10.0)</label>
-                <input type="number" step="0.1" min="0" max="10" name="imdbRating" value={formData.imdbRating} onChange={handleChange} className="w-full bg-surface-container-highest border-none rounded-lg p-3 text-sm focus:ring-1 focus:ring-primary outline-none" placeholder="e.g. 8.6" />
+                <label className="text-xs font-bold uppercase tracking-widest text-on-surface-variant">{t('adminMovieModal.imdbRating', 'IMDb Rating (0.0 - 10.0)')}</label>
+                <input type="number" step="0.1" min="0" max="10" name="imdbRating" value={formData.imdbRating} onChange={handleChange} className="w-full bg-surface-container-highest border-none rounded-lg p-3 text-sm text-on-surface focus:ring-1 focus:ring-primary outline-none" placeholder={t('adminMovieModal.imdbPlaceholder', 'e.g. 8.6')} />
               </div>
 
               <div className="space-y-1 md:col-span-2">
-                <label className="text-xs font-bold uppercase tracking-widest text-on-surface-variant">Cast & Actors</label>
-                <input type="text" name="actors" value={formData.actors} onChange={handleChange} className="w-full bg-surface-container-highest border-none rounded-lg p-3 text-sm focus:ring-1 focus:ring-primary outline-none" placeholder="e.g. Leonardo DiCaprio, Joseph Gordon-Levitt, Elliot Page" />
+                <label className="text-xs font-bold uppercase tracking-widest text-on-surface-variant">{t('adminMovieModal.actors', 'Cast & Actors')}</label>
+                <input type="text" name="actors" value={formData.actors} onChange={handleChange} className="w-full bg-surface-container-highest border-none rounded-lg p-3 text-sm text-on-surface focus:ring-1 focus:ring-primary outline-none" placeholder={t('adminMovieModal.actorsPlaceholder', 'e.g. Leonardo DiCaprio, Joseph Gordon-Levitt, Elliot Page')} />
               </div>
 
               <div className="space-y-1 md:col-span-2">
-                <label className="text-xs font-bold uppercase tracking-widest text-on-surface-variant">Poster URL</label>
+                <label className="text-xs font-bold uppercase tracking-widest text-on-surface-variant">{t('adminMovieModal.posterUrl', 'Poster URL')}</label>
                 <div className="flex gap-2 items-center">
-                  <input type="text" name="posterUrl" value={formData.posterUrl} onChange={handleChange} className="w-full bg-surface-container-highest border-none rounded-lg p-3 text-sm focus:ring-1 focus:ring-primary outline-none" placeholder="https://..." />
+                  <input type="text" name="posterUrl" value={formData.posterUrl} onChange={handleChange} className="w-full bg-surface-container-highest border-none rounded-lg p-3 text-sm text-on-surface focus:ring-1 focus:ring-primary outline-none" placeholder="https://..." />
                   <label className="cursor-pointer bg-primary text-on-primary px-4 py-3 rounded-lg font-bold text-sm flex items-center justify-center hover:opacity-90 transition-colors whitespace-nowrap h-full">
-                    {isUploadingPoster ? 'Uploading...' : 'Upload Image'}
+                    {isUploadingPoster ? t('adminMovieModal.uploading', 'Uploading...') : t('adminMovieModal.uploadImage', 'Upload Image')}
                     <input type="file" accept="image/*" className="hidden" onChange={handleImageUpload} disabled={isUploadingPoster} />
                   </label>
                 </div>
               </div>
 
               <div className="space-y-1 md:col-span-2">
-                <label className="text-xs font-bold uppercase tracking-widest text-on-surface-variant">Trailer URL</label>
+                <label className="text-xs font-bold uppercase tracking-widest text-on-surface-variant">{t('adminMovieModal.trailerUrl', 'Trailer URL')}</label>
                 <div className="flex gap-2 items-center">
-                  <input type="url" name="trailerUrl" value={formData.trailerUrl} onChange={handleChange} className="w-full bg-surface-container-highest border-none rounded-lg p-3 text-sm focus:ring-1 focus:ring-primary outline-none" placeholder="https://youtube.com/..." />
+                  <input type="url" name="trailerUrl" value={formData.trailerUrl} onChange={handleChange} className="w-full bg-surface-container-highest border-none rounded-lg p-3 text-sm text-on-surface focus:ring-1 focus:ring-primary outline-none" placeholder="https://youtube.com/..." />
                   <label className="cursor-pointer bg-primary text-on-primary px-4 py-3 rounded-lg font-bold text-sm flex items-center justify-center hover:opacity-90 transition-colors whitespace-nowrap h-full">
-                    {isUploadingTrailer ? 'Uploading...' : 'Upload Video'}
+                    {isUploadingTrailer ? t('adminMovieModal.uploading', 'Uploading...') : t('adminMovieModal.uploadVideo', 'Upload Video')}
                     <input type="file" accept="video/*" className="hidden" onChange={handleVideoUpload} disabled={isUploadingTrailer} />
                   </label>
                 </div>
               </div>
 
               <div className="space-y-1 md:col-span-2">
-                <label className="text-xs font-bold uppercase tracking-widest text-on-surface-variant">Genres</label>
+                <label className="text-xs font-bold uppercase tracking-widest text-on-surface-variant">{t('adminMovieModal.genres', 'Genres')}</label>
                 <div className="flex flex-wrap gap-2">
                   {availableGenres.map(genre => (
                     <button
@@ -390,11 +397,11 @@ export const MovieModal: React.FC<MovieModalProps> = ({ isOpen, onClose, onSubmi
                   <div className="flex items-center gap-1">
                     <input 
                       type="text"
-                      placeholder="Add genre..."
+                      placeholder={t('adminMovieModal.addGenrePlaceholder', 'Add genre...')}
                       value={newGenreName}
                       onChange={(e) => setNewGenreName(e.target.value)}
                       onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), handleAddInlineGenre())}
-                      className="bg-surface-container-highest border-none rounded-full px-3 py-1.5 text-xs outline-none focus:ring-1 focus:ring-primary w-28"
+                      className="bg-surface-container-highest border-none rounded-full px-3 py-1.5 text-xs text-on-surface outline-none focus:ring-1 focus:ring-primary w-28"
                     />
                     {newGenreName.trim() && (
                       <button 
@@ -411,13 +418,13 @@ export const MovieModal: React.FC<MovieModalProps> = ({ isOpen, onClose, onSubmi
               </div>
 
               <div className="space-y-1 md:col-span-2">
-                <label className="text-xs font-bold uppercase tracking-widest text-on-surface-variant">Description</label>
-                <textarea rows={3} name="description" value={formData.description} onChange={handleChange} className="w-full bg-surface-container-highest border-none rounded-lg p-3 text-sm focus:ring-1 focus:ring-primary outline-none resize-none" placeholder="Movie synopsis..."></textarea>
+                <label className="text-xs font-bold uppercase tracking-widest text-on-surface-variant">{t('adminMovieModal.description', 'Description')}</label>
+                <textarea rows={3} name="description" value={formData.description} onChange={handleChange} className="w-full bg-surface-container-highest border-none rounded-lg p-3 text-sm text-on-surface focus:ring-1 focus:ring-primary outline-none resize-none" placeholder={t('adminMovieModal.descriptionPlaceholder', 'Movie synopsis...')}></textarea>
               </div>
 
               <div className="space-y-1 md:col-span-2 flex items-center gap-3 mt-2">
                 <input type="checkbox" id="active" name="active" checked={formData.active} onChange={handleChange} className="w-4 h-4 text-primary rounded focus:ring-primary border-outline" />
-                <label htmlFor="active" className="text-sm font-semibold text-on-surface-variant cursor-pointer">Movie is active and visible</label>
+                <label htmlFor="active" className="text-sm font-semibold text-on-surface-variant cursor-pointer">{t('adminMovieModal.activeLabel', 'Movie is active and visible')}</label>
               </div>
             </div>
           </form>
@@ -425,10 +432,10 @@ export const MovieModal: React.FC<MovieModalProps> = ({ isOpen, onClose, onSubmi
         
         <div className="px-6 py-4 border-t border-surface-container bg-surface-container-lowest flex justify-end gap-3">
           <button type="button" onClick={onClose} disabled={isSubmitting} className="px-4 py-2 rounded-lg font-bold text-sm text-on-surface-variant hover:bg-surface-container transition-colors disabled:opacity-50">
-            Cancel
+            {t('common.cancel', 'Cancel')}
           </button>
           <button type="submit" form="movie-form" disabled={isSubmitting} className="px-6 py-2 rounded-lg font-bold text-sm bg-primary text-on-primary hover:opacity-90 transition-colors disabled:opacity-50 flex items-center gap-2 shadow-lg shadow-primary/20">
-            {isSubmitting ? 'Saving...' : 'Save Movie'}
+            {isSubmitting ? t('adminMovieModal.saving', 'Saving...') : t('adminMovieModal.saveMovie', 'Save Movie')}
           </button>
         </div>
       </div>

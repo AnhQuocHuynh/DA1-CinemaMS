@@ -136,7 +136,7 @@ export const EventManagement: React.FC = () => {
                       <td className="px-6 py-4 text-sm text-on-surface">{new Date(event.endTime).toLocaleString('vi-VN')}</td>
                       <td className="px-6 py-4">
                         {event.active ? (
-                          <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider">{t('adminEvents.active', 'Active')}</span>
+                          <span className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider">{t('adminEvents.active', 'Active')}</span>
                         ) : (
                           <span className="bg-surface-container text-on-surface-variant border border-outline-variant px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider">{t('adminEvents.deleted', 'Deleted')}</span>
                         )}
