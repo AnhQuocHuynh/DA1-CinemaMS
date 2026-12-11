@@ -64,7 +64,7 @@ public class Payment
 
     public void Expire()
     {
-        if (Status != PaymentStatus.CREATED)
+        if (Status != PaymentStatus.CREATED && Status != PaymentStatus.PENDING)
             throw new InvalidOperationException($"Cannot expire payment in status {Status}");
 
         Status = PaymentStatus.EXPIRED;
