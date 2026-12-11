@@ -285,6 +285,7 @@
       "CANCELLED": "Cancelled",
       "VALID": "Valid",
       "CHECKED_IN": "Checked In",
+      "EXPIRED": "Expired",
       "USED": "Used"
     },
     "modal": {
@@ -392,7 +393,8 @@
     "qrUnavailable": "QR Unavailable",
     "movieTicket": "MOVIE TICKET",
     "belongsToOrder": "This ticket belongs to Order #{{orderId}}.",
-    "manageOrderRefund": "Manage & Refund Order"
+    "manageOrderRefund": "Manage & Refund Order",
+    "expiredNotice": "This showtime has ended. This ticket is expired and can no longer be used for entry."
   },
   "adminPermissions": {
     "deleteConfirm": "Are you sure you want to delete this user? This action cannot be undone.",
@@ -732,10 +734,18 @@
     "checkInSuccess": "Check-in completed.",
     "filterPending": "Pending",
     "filterValidated": "Validated",
+    "filterExpired": "Expired",
     "lookupBtn": "Lookup",
     "noMatches": "No matching bookings found.",
+    "noValidTicketsToCheckIn": "No valid tickets available to check in.",
     "printPdfAction": "Print PDF",
-    "ticketNotFound": "No ticket found matching code {{code}}."
+    "ticketNotFound": "No ticket found matching code {{code}}.",
+    "status": {
+      "pending": "Pending",
+      "validated": "Validated",
+      "expired": "Expired",
+      "cancelled": "Cancelled"
+    }
   },
   "staffQRChecker": {
     "errorCheckIn": "Check-in error",

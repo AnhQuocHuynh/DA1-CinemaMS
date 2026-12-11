@@ -20,6 +20,7 @@ export interface StaffBookingListItem {
 export interface StaffValidationStats {
   totalValidated: number;
   pendingCheckIns: number;
+  expiredTickets?: number;
   totalBookings: number;
   validatorsOnline: number;
   validatedDelta?: number;
@@ -33,7 +34,7 @@ export interface StaffBookingValidation {
   customerName: string;
   movieTitle: string;
   showtime: string;
-  status: 'pending' | 'validated' | 'cancelled';
+  status: 'pending' | 'validated' | 'expired' | 'cancelled';
 }
 
 export interface StaffScanResult {

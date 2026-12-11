@@ -531,11 +531,15 @@ export const UserDashboard: React.FC = () => {
                                           {t('userDashboard.seat', { seat: t_ticket.seatLabel || 'N/A' })}
                                         </span>
                                         <span className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${
-                                          t_ticket.status === 'VALID' 
-                                            ? 'bg-emerald-500/10 text-emerald-600' 
+                                          t_ticket.status === 'VALID'
+                                            ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30'
+                                            : t_ticket.status === 'CHECKED_IN'
+                                            ? 'bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/30'
+                                            : t_ticket.status === 'EXPIRED'
+                                            ? 'bg-zinc-500/10 text-zinc-500 dark:text-zinc-400 border border-zinc-500/30'
                                             : t_ticket.status === 'REFUNDED'
-                                            ? 'bg-rose-500/10 text-rose-600'
-                                            : 'bg-surface-container text-on-surface-variant'
+                                            ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30'
+                                            : 'bg-surface-container text-on-surface-variant border border-outline-variant/30'
                                         }`}>
                                           {t(`userDashboard.status.${t_ticket.status}`, t_ticket.status)}
                                         </span>

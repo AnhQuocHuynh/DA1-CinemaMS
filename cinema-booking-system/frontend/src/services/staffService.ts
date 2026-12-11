@@ -114,9 +114,11 @@ export const staffService = {
     const status: StaffBookingValidation['status'] =
       response.data.status === 'CHECKED_IN' || response.data.status === 'USED'
         ? 'validated'
-        : response.data.status === 'CANCELLED' || response.data.status === 'REFUNDED'
-          ? 'cancelled'
-          : 'pending';
+        : response.data.status === 'EXPIRED'
+          ? 'expired'
+          : response.data.status === 'CANCELLED' || response.data.status === 'REFUNDED'
+            ? 'cancelled'
+            : 'pending';
 
     return {
       id: ticketCode,

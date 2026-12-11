@@ -81,7 +81,12 @@ export const TicketInfo: React.FC = () => {
       ? 'bg-primary text-on-primary'
       : ticket.status === 'CHECKED_IN'
       ? 'bg-success text-white'
+      : ticket.status === 'EXPIRED'
+      ? 'bg-surface-container-highest text-on-surface-variant border border-outline-variant/40'
       : 'bg-error text-on-error';
+
+  const isInactiveTicket =
+    ticket.status === 'EXPIRED' || ticket.status === 'CANCELLED' || ticket.status === 'REFUNDED';
 
   return (
     <div className="bg-surface text-on-surface min-h-screen">
@@ -223,11 +228,26 @@ export const TicketInfo: React.FC = () => {
 
               {/* QR section */}
               <div className="p-5 sm:p-10 bg-surface-container-low flex flex-col items-center justify-center">
+                {ticket.status === 'EXPIRED' && (
+                  <div className="w-full mb-4 rounded-xl border border-outline-variant/40 bg-surface-container px-4 py-3 text-xs text-on-surface-variant text-center font-medium">
+                    {t(
+                      'ticketInfo.expiredNotice',
+                      'This showtime has ended. This ticket is expired and can no longer be used for entry.'
+                    )}
+                  </div>
+                )}
                 {ticket.qrCodeData ? (
                   <button
                     type="button"
-                    onClick={() => setShowFullscreenQR(true)}
-                    className="bg-white p-4 rounded-xl shadow-sm mb-4 flex flex-col items-center gap-2 hover:ring-2 hover:ring-primary transition-all"
+                    disabled={isInactiveTicket}
+                    onClick={() => {
+                      if (!isInactiveTicket) setShowFullscreenQR(true);
+                    }}
+                    className={`bg-white p-4 rounded-xl shadow-sm mb-4 flex flex-col items-center gap-2 transition-all ${
+                      isInactiveTicket
+                        ? 'opacity-50 grayscale cursor-not-allowed'
+                        : 'hover:ring-2 hover:ring-primary'
+                    }`}
                     aria-label={t('ticketInfo.fullscreenQr', 'Enlarge QR code')}
                   >
                     <QRCodeSVG
@@ -236,10 +256,12 @@ export const TicketInfo: React.FC = () => {
                       level="H"
                       includeMargin={true}
                     />
-                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary">
-                      <Maximize2 className="w-3.5 h-3.5" />
-                      {t('ticketInfo.tapToEnlarge', 'Tap to enlarge')}
-                    </span>
+                    {!isInactiveTicket && (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary">
+                        <Maximize2 className="w-3.5 h-3.5" />
+                        {t('ticketInfo.tapToEnlarge', 'Tap to enlarge')}
+                      </span>
+                    )}
                   </button>
                 ) : (
                   <div className="w-40 h-40 bg-surface-container-high rounded-lg mb-6 flex items-center justify-center">

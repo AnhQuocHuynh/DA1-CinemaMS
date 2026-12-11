@@ -285,6 +285,7 @@
       "CANCELLED": "Đã huỷ",
       "VALID": "Hợp lệ",
       "CHECKED_IN": "Đã vào",
+      "EXPIRED": "Hết hạn",
       "USED": "Đã dùng"
     },
     "modal": {
@@ -392,7 +393,8 @@
     "qrUnavailable": "QR không khả dụng",
     "movieTicket": "VÉ XEM PHIM",
     "belongsToOrder": "Vé này thuộc Đơn hàng #{{orderId}}.",
-    "manageOrderRefund": "Quản lý & Hoàn vé đơn hàng"
+    "manageOrderRefund": "Quản lý & Hoàn vé đơn hàng",
+    "expiredNotice": "Suất chiếu này đã kết thúc. Vé đã hết hạn và không còn giá trị sử dụng."
   },
   "adminPermissions": {
     "deleteConfirm": "Bạn có chắc chắn muốn xóa người dùng này không? Hành động này không thể hoàn tác.",
@@ -732,10 +734,18 @@
     "checkInSuccess": "Đã hoàn tất check-in.",
     "filterPending": "Chờ check-in",
     "filterValidated": "Đã xác nhận",
+    "filterExpired": "Hết hạn",
     "lookupBtn": "Tra cứu",
     "noMatches": "Không tìm thấy đơn đặt vé phù hợp.",
+    "noValidTicketsToCheckIn": "Không có vé hợp lệ nào để check-in.",
     "printPdfAction": "In PDF",
-    "ticketNotFound": "Không tìm thấy vé với mã {{code}}."
+    "ticketNotFound": "Không tìm thấy vé với mã {{code}}.",
+    "status": {
+      "pending": "Chờ check-in",
+      "validated": "Đã check-in",
+      "expired": "Hết hạn",
+      "cancelled": "Đã hủy"
+    }
   },
   "staffQRChecker": {
     "errorCheckIn": "Lỗi khi check-in",

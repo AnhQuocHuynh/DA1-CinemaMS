@@ -25,7 +25,33 @@ export const TicketLookup: React.FC = () => {
   const [ticketsToPrint, setTicketsToPrint] = useState<{ tickets: TicketDetails[], bookingId: string } | null>(null);
   const [isProcessing, setIsProcessing] = useState<Record<string, boolean>>({});
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'validated'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'validated' | 'expired'>('all');
+
+  const getStatusBadgeMeta = (status: string) => {
+    switch (status) {
+      case 'pending':
+        return {
+          className: 'bg-yellow-500/15 text-yellow-700 dark:text-yellow-300 border border-yellow-500/30',
+          label: t('staffTicketLookup.status.pending', 'Pending'),
+        };
+      case 'validated':
+        return {
+          className: 'bg-success-container text-on-success-container',
+          label: t('staffTicketLookup.status.validated', 'Validated'),
+        };
+      case 'expired':
+        return {
+          className: 'bg-surface-container text-on-surface-variant border border-outline-variant/40',
+          label: t('staffTicketLookup.status.expired', 'Expired'),
+        };
+      case 'cancelled':
+      default:
+        return {
+          className: 'bg-error-container text-on-error-container',
+          label: t('staffTicketLookup.status.cancelled', 'Cancelled'),
+        };
+    }
+  };
 
   const trimmedQuery = searchQuery.trim();
   const isTicketCodeQuery = trimmedQuery.toUpperCase().startsWith('TK-');
@@ -54,6 +80,7 @@ export const TicketLookup: React.FC = () => {
     return combined.filter((booking) => {
       if (statusFilter === 'pending' && booking.status !== 'pending') return false;
       if (statusFilter === 'validated' && booking.status !== 'validated') return false;
+      if (statusFilter === 'expired' && booking.status !== 'expired') return false;
       if (!q) return true;
       if (lookedUpTicket && booking.id === lookedUpTicket.id) return true;
       return (
@@ -84,10 +111,19 @@ export const TicketLookup: React.FC = () => {
         const orderId = Number(bookingId.replace('#BK-', ''));
         if (!isNaN(orderId)) {
           const tickets = await bookingService.getOrderTickets(orderId);
+          let checkedInCount = 0;
           for (const t of tickets) {
-            if (t.status !== 'CHECKED_IN' && t.status !== 'CANCELLED' && t.status !== 'REFUNDED') {
+            if (t.status === 'VALID') {
               await staffService.scanTicket(t.ticketCode);
+              checkedInCount++;
             }
+          }
+          if (checkedInCount === 0) {
+            addToast(
+              t('staffTicketLookup.noValidTicketsToCheckIn', 'No valid tickets available to check in.'),
+              'error'
+            );
+            return;
           }
         }
       }
@@ -246,6 +282,7 @@ export const TicketLookup: React.FC = () => {
                     { id: 'all', label: t('common.all', 'All') },
                     { id: 'pending', label: t('staffTicketLookup.filterPending', 'Pending') },
                     { id: 'validated', label: t('staffTicketLookup.filterValidated', 'Validated') },
+                    { id: 'expired', label: t('staffTicketLookup.filterExpired', 'Expired') },
                   ] as const
                 ).map((tab) => (
                   <button
@@ -288,15 +325,9 @@ export const TicketLookup: React.FC = () => {
                       <h3 className="font-bold text-sm text-on-surface truncate">{booking.customerName}</h3>
                     </div>
                     <span
-                      className={`px-2 py-1 text-[10px] font-bold uppercase rounded shrink-0 whitespace-nowrap ${
-                        booking.status === 'pending'
-                          ? 'bg-yellow-500/15 text-yellow-700 dark:text-yellow-300 border border-yellow-500/30'
-                          : booking.status === 'cancelled'
-                            ? 'bg-error-container text-on-error-container'
-                            : 'bg-success-container text-on-success-container'
-                      }`}
+                      className={`px-2 py-1 text-[10px] font-bold uppercase rounded shrink-0 whitespace-nowrap ${getStatusBadgeMeta(booking.status).className}`}
                     >
-                      {booking.status}
+                      {getStatusBadgeMeta(booking.status).label}
                     </span>
                   </div>
                   <div className="text-xs text-on-surface-variant space-y-1">
@@ -359,14 +390,9 @@ export const TicketLookup: React.FC = () => {
                       <td className="px-6 py-4 text-sm text-on-surface-variant">{booking.showtime}</td>
                       <td className="px-6 py-4">
                         <span
-                          className={`px-2 py-1 text-[10px] font-bold uppercase rounded whitespace-nowrap ${booking.status === 'pending'
-                            ? 'bg-yellow-500/15 text-yellow-700 dark:text-yellow-300 border border-yellow-500/30'
-                            : booking.status === 'cancelled'
-                              ? 'bg-error-container text-on-error-container'
-                              : 'bg-success-container text-on-success-container'
-                            }`}
+                          className={`px-2 py-1 text-[10px] font-bold uppercase rounded whitespace-nowrap ${getStatusBadgeMeta(booking.status).className}`}
                         >
-                          {booking.status}
+                          {getStatusBadgeMeta(booking.status).label}
                         </span>
                       </td>
                       <td className="px-6 py-4 text-right">
