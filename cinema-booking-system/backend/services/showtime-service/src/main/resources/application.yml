@@ -40,6 +40,11 @@ services:
   rental:
     url: ${RENTAL_SERVICE_URL:http://localhost:8086}
 
+showtime:
+  lifecycle:
+    enabled: ${SHOWTIME_LIFECYCLE_ENABLED:true}
+    interval-ms: ${SHOWTIME_LIFECYCLE_INTERVAL_MS:60000}
+
 logging:
   pattern:
     level: "%5p [${spring.application.name:},%X{traceId:-},%X{spanId:-}]"

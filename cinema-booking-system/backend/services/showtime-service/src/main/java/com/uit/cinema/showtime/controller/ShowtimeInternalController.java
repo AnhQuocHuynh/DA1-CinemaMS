@@ -9,6 +9,7 @@ import com.uit.cinema.showtime.service.contract.SeatBookingRequest;
 import com.uit.cinema.showtime.service.contract.SeatBookingResult;
 import com.uit.cinema.showtime.service.contract.SeatHoldValidationResult;
 import com.uit.cinema.showtime.service.contract.SeatReleaseRequest;
+import com.uit.cinema.showtime.service.contract.ShowtimeScheduleBatchRequest;
 import com.uit.cinema.showtime.service.contract.ShowtimeScheduleView;
 import com.uit.cinema.showtime.service.contract.ShowtimeSeatView;
 import lombok.RequiredArgsConstructor;
@@ -81,6 +82,14 @@ public class ShowtimeInternalController {
     @GetMapping("/{showtimeId}/schedule")
     public ResponseEntity<ApiResponse<ShowtimeScheduleView>> getSchedule(@PathVariable Long showtimeId) {
         return ResponseEntity.ok(ApiResponse.success(seatReservationService.getSchedule(showtimeId)));
+    }
+
+    @PostMapping("/schedules/batch")
+    public ResponseEntity<ApiResponse<List<ShowtimeScheduleView>>> getSchedulesBatch(
+        @RequestBody(required = false) ShowtimeScheduleBatchRequest request
+    ) {
+        List<Long> ids = request != null && request.showtimeIds() != null ? request.showtimeIds() : List.of();
+        return ResponseEntity.ok(ApiResponse.success(seatReservationService.findSchedules(ids)));
     }
 
     @GetMapping("/seats/{seatId}")
