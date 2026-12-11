@@ -197,6 +197,7 @@ const MovieSelectorRow: React.FC<MovieSelectorRowProps> = ({
   onPriorityChange,
   onHotToggle,
 }) => {
+  const { t } = useTranslation();
   const isSelected = !!selected;
   const isRange = dateMode === 'range';
   const effectiveRefDate = isRange && endDate ? endDate : selectedDate;
@@ -228,32 +229,32 @@ const MovieSelectorRow: React.FC<MovieSelectorRowProps> = ({
           {isUnreleased && (
             <span
               className="text-[10px] text-amber-600 dark:text-amber-400 bg-amber-500/10 px-1.5 py-0.5 rounded font-bold flex-shrink-0"
-              title={`Releases on ${dayjs(movie.releaseDate).format('YYYY-MM-DD')}`}
+              title={t('autoShowtime.releasesOnTitle', { date: dayjs(movie.releaseDate).format('YYYY-MM-DD'), defaultValue: 'Releases on {{date}}' })}
             >
-              Upcoming ({dayjs(movie.releaseDate).format('YYYY-MM-DD')})
+              {t('autoShowtime.upcomingWithDate', { date: dayjs(movie.releaseDate).format('YYYY-MM-DD'), defaultValue: 'Upcoming ({{date}})' })}
             </span>
           )}
           {isPartiallyAvailable && (
             <span
               className="text-[10px] text-sky-600 dark:text-sky-400 bg-sky-500/10 px-1.5 py-0.5 rounded font-bold flex-shrink-0"
-              title={`Becomes available on ${dayjs(movie.releaseDate).format('YYYY-MM-DD')}`}
+              title={t('autoShowtime.becomesAvailableTitle', { date: dayjs(movie.releaseDate).format('YYYY-MM-DD'), defaultValue: 'Becomes available on {{date}}' })}
             >
-              From {dayjs(movie.releaseDate).format('MM-DD')}
+              {t('autoShowtime.fromDate', { date: dayjs(movie.releaseDate).format('MM-DD'), defaultValue: 'From {{date}}' })}
             </span>
           )}
           {!isSelected && !isUnreleased && cachedPriority?.isHot && (
             <span className="flex items-center gap-0.5 text-[9px] font-bold text-rose-500 bg-rose-500/10 px-1 py-0.2 rounded flex-shrink-0">
-              <Flame size={9} className="fill-rose-500" /> HOT
+              <Flame size={9} className="fill-rose-500" /> {t('autoShowtime.hotUpper', 'HOT')}
             </span>
           )}
         </div>
-        <p className="text-xs text-on-surface-variant">{movie.durationMinutes} min</p>
+        <p className="text-xs text-on-surface-variant">{movie.durationMinutes} {t('autoShowtime.minUnit', 'min')}</p>
       </div>
 
       {isSelected && !isUnreleased && (
         <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
           {/* Priority Star Rating (1 to 3 stars) */}
-          <div className="flex items-center bg-surface-container rounded px-1 py-0.5" title="Priority Weight (1=Standard, 2=High Demand, 3=Prime/Blockbuster)">
+          <div className="flex items-center bg-surface-container rounded px-1 py-0.5" title={t('autoShowtime.priorityWeightTitle', 'Priority Weight (1=Standard, 2=High Demand, 3=Prime/Blockbuster)')}>
             {[1, 2, 3].map((star) => (
               <button
                 key={star}
@@ -264,7 +265,13 @@ const MovieSelectorRow: React.FC<MovieSelectorRowProps> = ({
                     ? 'text-amber-400 hover:text-amber-300'
                     : 'text-outline-variant hover:text-on-surface-variant'
                 }`}
-                title={`Priority ${star}: ${star === 3 ? 'Blockbuster (3x weight)' : star === 2 ? 'High Demand (2x weight)' : 'Standard (1x weight)'}`}
+                title={
+                  star === 3
+                    ? t('autoShowtime.priority3Title', 'Priority 3: Blockbuster (3x weight)')
+                    : star === 2
+                      ? t('autoShowtime.priority2Title', 'Priority 2: High Demand (2x weight)')
+                      : t('autoShowtime.priority1Title', 'Priority 1: Standard (1x weight)')
+                }
               >
                 <Star size={11} fill={selected.priority >= star ? 'currentColor' : 'none'} />
               </button>
@@ -280,16 +287,20 @@ const MovieSelectorRow: React.FC<MovieSelectorRowProps> = ({
                 ? 'bg-rose-500 text-white shadow-sm ring-1 ring-rose-400'
                 : 'bg-surface-container text-on-surface-variant hover:bg-surface-container-high'
             }`}
-            title={selected.isHot ? 'Featured Hot Movie (Golden Hours Dual-Screening)' : 'Mark as Hot for Golden Hours'}
+            title={
+              selected.isHot
+                ? t('autoShowtime.hotSelectedTitle', 'Featured Hot Movie (Golden Hours Dual-Screening)')
+                : t('autoShowtime.hotUnselectedTitle', 'Mark as Hot for Golden Hours')
+            }
           >
             <Flame size={11} className={selected.isHot ? 'text-amber-200 fill-amber-200' : ''} />
-            <span>{selected.isHot ? 'HOT' : 'Hot'}</span>
+            <span>{selected.isHot ? t('autoShowtime.hotUpper', 'HOT') : t('autoShowtime.hotLabel', 'Hot')}</span>
           </button>
         </div>
       )}
 
       {isUnreleased ? (
-        <span className="text-[11px] font-semibold text-on-surface-variant flex-shrink-0">Upcoming</span>
+        <span className="text-[11px] font-semibold text-on-surface-variant flex-shrink-0">{t('autoShowtime.upcoming', 'Upcoming')}</span>
       ) : isSelected ? (
         <Check size={14} className="text-primary flex-shrink-0" />
       ) : (
@@ -905,27 +916,27 @@ export const AutoShowtimeCreator: React.FC<AutoShowtimeCreatorProps> = ({ onClos
                     </div>
                     {/* Quick presets */}
                     <div className="flex items-center gap-1.5 pt-0.5">
-                      <span className="text-[10px] text-on-surface-variant font-medium">Quick:</span>
+                      <span className="text-[10px] text-on-surface-variant font-medium">{t('autoShowtime.quickLabel', 'Quick:')}</span>
                       <button
                         type="button"
                         onClick={() => setEndDate(dayjs(startDate).add(2, 'day').format('YYYY-MM-DD'))}
                         className="text-[10px] px-2 py-0.5 rounded bg-surface-container hover:bg-surface-container-high text-on-surface-variant font-semibold transition-colors"
                       >
-                        +3 Days
+                        {t('autoShowtime.plus3Days', '+3 Days')}
                       </button>
                       <button
                         type="button"
                         onClick={() => setEndDate(dayjs(startDate).add(6, 'day').format('YYYY-MM-DD'))}
                         className="text-[10px] px-2 py-0.5 rounded bg-surface-container hover:bg-surface-container-high text-on-surface-variant font-semibold transition-colors"
                       >
-                        +7 Days
+                        {t('autoShowtime.plus7Days', '+7 Days')}
                       </button>
                       <button
                         type="button"
                         onClick={() => setEndDate(dayjs(startDate).add(13, 'day').format('YYYY-MM-DD'))}
                         className="text-[10px] px-2 py-0.5 rounded bg-surface-container hover:bg-surface-container-high text-on-surface-variant font-semibold transition-colors"
                       >
-                        +14 Days
+                        {t('autoShowtime.plus14Days', '+14 Days')}
                       </button>
                     </div>
                     <p className="text-[11px] text-primary font-medium">
@@ -1001,7 +1012,7 @@ export const AutoShowtimeCreator: React.FC<AutoShowtimeCreatorProps> = ({ onClos
                     className="w-full border border-outline-variant rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-blue-400" />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-on-surface-variant mb-1" title="Max minutes Movie 1 may start before Golden Hour (e.g. 17:45 vs 18:30)">
+                  <label className="block text-[11px] font-semibold text-on-surface-variant mb-1" title={t('autoShowtime.preShiftTitle', 'Max minutes Movie 1 may start before Golden Hour (e.g. 17:45 vs 18:30)')}>
                     {t('autoShowtime.preShift', 'Pre-shift (min)')}
                   </label>
                   <input type="number" min={0} max={120} value={constraints.maxPreShiftMinutes ?? 45}
@@ -1009,7 +1020,7 @@ export const AutoShowtimeCreator: React.FC<AutoShowtimeCreatorProps> = ({ onClos
                     className="w-full border border-outline-variant rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-blue-400" />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-on-surface-variant mb-1" title="Stagger offset per room index to spread lobby rush">
+                  <label className="block text-[11px] font-semibold text-on-surface-variant mb-1" title={t('autoShowtime.staggerOffsetTitle', 'Stagger offset per room index to spread lobby rush')}>
                     {t('autoShowtime.staggerOffset', 'Stagger (min)')}
                   </label>
                   <input type="number" min={0} max={60} value={constraints.staggerOffsetMinutes ?? 15}
@@ -1028,7 +1039,7 @@ export const AutoShowtimeCreator: React.FC<AutoShowtimeCreatorProps> = ({ onClos
                     setTimeout(() => setPresetSaved(false), 2000);
                   }}
                   className="flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2 bg-surface-container hover:bg-surface-container-high text-on-surface text-xs font-semibold rounded-lg border border-outline-variant transition-colors"
-                  title="Save current scheduling parameters to browser storage as default preset"
+                  title={t('autoShowtime.savePresetTitle', 'Save current scheduling parameters to browser storage as default preset')}
                 >
                   {presetSaved ? (
                     <>
@@ -1049,7 +1060,7 @@ export const AutoShowtimeCreator: React.FC<AutoShowtimeCreatorProps> = ({ onClos
                     setConstraints(defaults);
                   }}
                   className="flex items-center justify-center p-1.5 bg-surface-container hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface rounded-lg border border-outline-variant transition-colors"
-                  title="Reset to system default settings"
+                  title={t('autoShowtime.resetPresetTitle', 'Reset to system default settings')}
                 >
                   <RotateCcw size={13} />
                 </button>
@@ -1181,7 +1192,7 @@ export const AutoShowtimeCreator: React.FC<AutoShowtimeCreatorProps> = ({ onClos
                         <span className="uppercase text-[10px] tracking-wider opacity-80">{dayName}</span>
                         <span className="font-mono">{dateFormatted}</span>
                         {hasConflict ? (
-                          <span className="w-2 h-2 rounded-full bg-red-400 animate-ping" title="Conflict on this date" />
+                          <span className="w-2 h-2 rounded-full bg-red-400 animate-ping" title={t('autoShowtime.conflictDateTitle', 'Conflict on this date')} />
                         ) : count > 0 ? (
                           <span
                             className={`text-[10px] px-1.5 py-0.5 rounded-full font-black ${
@@ -1304,7 +1315,7 @@ export const AutoShowtimeCreator: React.FC<AutoShowtimeCreatorProps> = ({ onClos
                           ))}
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100">
+                      <tbody className="divide-y divide-outline-variant/40">
                         {blocks.map((block) => (
                           <tr key={block.id} className={block.isConflict ? 'bg-error-container' : 'bg-surface-container-lowest'}>
                             <td className="px-4 py-3">
@@ -1315,7 +1326,7 @@ export const AutoShowtimeCreator: React.FC<AutoShowtimeCreatorProps> = ({ onClos
                             </td>
                             <td className="px-4 py-3 text-on-surface-variant font-mono">{block.startTime}</td>
                             <td className="px-4 py-3 text-on-surface-variant font-mono">{block.endTime}</td>
-                            <td className="px-4 py-3 text-on-surface-variant">{block.movieDurationMinutes} min</td>
+                            <td className="px-4 py-3 text-on-surface-variant">{block.movieDurationMinutes} {t('autoShowtime.minUnit', 'min')}</td>
                             <td className="px-4 py-3">
                               {block.isConflict ? (
                                 <span className="flex items-center gap-1 text-red-600 text-xs font-bold"><AlertTriangle size={11} /> {t('autoShowtime.statusConflict', 'Conflict')}</span>
@@ -1435,7 +1446,7 @@ export const AutoShowtimeCreator: React.FC<AutoShowtimeCreatorProps> = ({ onClos
             <button
               onClick={onClose}
               className="absolute top-4 right-4 p-1.5 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors"
-              aria-label="Close"
+              aria-label={t('common.close', 'Close')}
             >
               <X size={20} />
             </button>

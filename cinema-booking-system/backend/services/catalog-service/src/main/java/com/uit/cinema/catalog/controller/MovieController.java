@@ -37,6 +37,13 @@ public class MovieController {
         return ResponseEntity.ok(ApiResponse.success(movies, "Lấy danh sách phim thành công"));
     }
 
+    @GetMapping("/all")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<List<MovieResponse>>> getAllMoviesForAdmin() {
+        List<MovieResponse> movies = movieService.getAllMovies();
+        return ResponseEntity.ok(ApiResponse.success(movies, "Lấy toàn bộ danh sách phim thành công"));
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<MovieResponse>> getMovieById(@PathVariable Long id) {
         MovieResponse movie = movieService.getMovieById(id);

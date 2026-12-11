@@ -8,7 +8,7 @@ export const LanguageSwitcher: React.FC = () => {
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
-  const isVi = i18n.language.startsWith('vi');
+  const isVi = Boolean(i18n?.language?.startsWith('vi'));
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {

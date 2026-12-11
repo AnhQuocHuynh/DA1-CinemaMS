@@ -5,12 +5,14 @@ import { AdminPageHeader } from '../../components/admin/AdminPageHeader';
 import { AdminTopBar } from '../../components/admin/AdminTopBar';
 import { useAdminPricing } from '../../hooks/useAdminPricing';
 import { VoucherModal } from '../../components/admin/modals/VoucherModal';
+import { AdminVoucher } from '../../types/admin';
 import { useTranslation } from 'react-i18next';
 
 export const PricingAndVouchers: React.FC = () => {
   const { t } = useTranslation();
-  const { vouchers, isLoading, addVoucher, deleteVoucher } = useAdminPricing();
+  const { vouchers, isLoading, addVoucher, updateVoucher, deleteVoucher } = useAdminPricing();
   const [isVoucherModalOpen, setIsVoucherModalOpen] = useState(false);
+  const [selectedVoucher, setSelectedVoucher] = useState<AdminVoucher | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [showFilters, setShowFilters] = useState(false);
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
@@ -29,6 +31,12 @@ export const PricingAndVouchers: React.FC = () => {
   }, [vouchers, searchQuery, statusFilter]);
 
   const handleAddVoucherClick = () => {
+    setSelectedVoucher(null);
+    setIsVoucherModalOpen(true);
+  };
+
+  const handleEditVoucherClick = (voucher: AdminVoucher) => {
+    setSelectedVoucher(voucher);
     setIsVoucherModalOpen(true);
   };
 
@@ -39,7 +47,11 @@ export const PricingAndVouchers: React.FC = () => {
   };
 
   const handleVoucherSubmit = async (data: any) => {
-    await addVoucher(data);
+    if (selectedVoucher) {
+      await updateVoucher(selectedVoucher.id, data);
+    } else {
+      await addVoucher(data);
+    }
   };
 
   return (
@@ -182,8 +194,19 @@ export const PricingAndVouchers: React.FC = () => {
                                 {voucher.status.toUpperCase()}
                               </span>
                             </td>
-                            <td className="py-4 px-4 text-right">
-                              <button onClick={() => handleDeleteVoucherClick(voucher.id)} className="text-on-surface-variant hover:text-error transition-colors uppercase tracking-widest text-[10px] font-bold">{t('adminPricing.delete', 'Delete')}</button>
+                            <td className="py-4 px-4 text-right space-x-3">
+                              <button
+                                onClick={() => handleEditVoucherClick(voucher)}
+                                className="text-primary hover:underline transition-colors uppercase tracking-widest text-[10px] font-bold"
+                              >
+                                {t('adminPricing.edit', 'Edit')}
+                              </button>
+                              <button
+                                onClick={() => handleDeleteVoucherClick(voucher.id)}
+                                className="text-on-surface-variant hover:text-error transition-colors uppercase tracking-widest text-[10px] font-bold"
+                              >
+                                {t('adminPricing.delete', 'Delete')}
+                              </button>
                             </td>
                           </tr>
                         );
@@ -199,8 +222,12 @@ export const PricingAndVouchers: React.FC = () => {
 
       <VoucherModal
         isOpen={isVoucherModalOpen}
-        onClose={() => setIsVoucherModalOpen(false)}
+        onClose={() => {
+          setIsVoucherModalOpen(false);
+          setSelectedVoucher(null);
+        }}
         onSubmit={handleVoucherSubmit}
+        initialData={selectedVoucher}
       />
     </AdminLayout>
   );

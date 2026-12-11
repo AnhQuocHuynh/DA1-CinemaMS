@@ -50,7 +50,7 @@ public class CatalogSecurityConfig {
         return http
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/actuator/health", "/internal/catalog/**").permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/events/all").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.GET, "/api/events/all", "/api/movies/all").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/catalog/**", "/api/movies/**", "/api/events/**", "/api/genres/**").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/movies/**", "/api/events/**", "/api/genres/**").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.PUT, "/api/movies/**", "/api/events/**", "/api/genres/**").hasRole("ADMIN")

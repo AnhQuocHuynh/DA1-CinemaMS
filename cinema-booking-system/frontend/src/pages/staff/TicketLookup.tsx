@@ -98,7 +98,11 @@ export const TicketLookup: React.FC = () => {
       addToast(t('staffTicketLookup.checkInSuccess', 'Check-in completed.'), 'success');
     } catch (e) {
       console.error(e);
-      addToast(t('staffTicketLookup.errorCheckIn', 'Không thể Check-in booking này.'), 'error');
+      const err = e as { response?: { data?: { message?: string } } };
+      addToast(
+        err?.response?.data?.message || t('staffTicketLookup.errorCheckIn', 'Không thể Check-in booking này.'),
+        'error'
+      );
     } finally {
       setIsProcessing(prev => ({ ...prev, [bookingId]: false }));
     }
@@ -175,7 +179,13 @@ export const TicketLookup: React.FC = () => {
                 <span className="text-3xl sm:text-4xl font-extrabold text-on-surface tracking-tighter">
                   {stats?.totalValidated}
                 </span>
-                <span className="text-success text-xs font-bold mb-1">+12%</span>
+                {(() => {
+                  const pct = Number(stats?.validatedDeltaPercent ?? 0);
+                  const formatted = pct > 0 ? `+${pct}%` : `${pct}%`;
+                  const colorClass =
+                    pct > 0 ? 'text-success' : pct < 0 ? 'text-error' : 'text-on-surface-variant';
+                  return <span className={`${colorClass} text-xs font-bold mb-1`}>{formatted}</span>;
+                })()}
               </div>
             </div>
             <div className="bg-surface-container-lowest p-4 sm:p-6 rounded-xl border border-outline-variant/30 shadow-sm">
@@ -280,7 +290,7 @@ export const TicketLookup: React.FC = () => {
                     <span
                       className={`px-2 py-1 text-[10px] font-bold uppercase rounded shrink-0 whitespace-nowrap ${
                         booking.status === 'pending'
-                          ? 'bg-yellow-100 text-yellow-700'
+                          ? 'bg-yellow-500/15 text-yellow-700 dark:text-yellow-300 border border-yellow-500/30'
                           : booking.status === 'cancelled'
                             ? 'bg-error-container text-on-error-container'
                             : 'bg-success-container text-on-success-container'
@@ -330,7 +340,7 @@ export const TicketLookup: React.FC = () => {
                     <th className="px-6 py-4 text-[0.7rem] font-bold uppercase tracking-wider text-on-surface-variant text-right">{t('staffTicketLookup.colActions', 'Actions')}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-50">
+                <tbody className="divide-y divide-outline-variant/30">
                   {filteredBookings.map((booking) => (
                     <tr key={booking.id} className="hover:bg-surface-container/50 transition-colors group">
                       <td className="px-6 py-4 font-mono text-sm text-on-surface-variant">{booking.id}</td>
@@ -350,7 +360,7 @@ export const TicketLookup: React.FC = () => {
                       <td className="px-6 py-4">
                         <span
                           className={`px-2 py-1 text-[10px] font-bold uppercase rounded whitespace-nowrap ${booking.status === 'pending'
-                            ? 'bg-yellow-100 text-yellow-700'
+                            ? 'bg-yellow-500/15 text-yellow-700 dark:text-yellow-300 border border-yellow-500/30'
                             : booking.status === 'cancelled'
                               ? 'bg-error-container text-on-error-container'
                               : 'bg-success-container text-on-success-container'
@@ -365,7 +375,7 @@ export const TicketLookup: React.FC = () => {
                             onClick={() => handleCheckIn(booking.id)}
                             disabled={isProcessing[booking.id] || booking.status !== 'pending'}
                             className="min-w-[44px] min-h-[44px] px-3 py-2 flex items-center justify-center hover:bg-surface-container-lowest rounded-lg border border-outline-variant/30 text-primary disabled:opacity-50"
-                            title="Check-in"
+                            title={t('staffTicketLookup.checkInAction', 'Check-in')}
                           >
                             {isProcessing[booking.id] ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />}
                           </button>
@@ -373,7 +383,7 @@ export const TicketLookup: React.FC = () => {
                             onClick={() => handlePrintPDF(booking.id)}
                             disabled={isProcessing[booking.id]}
                             className="min-w-[44px] min-h-[44px] px-3 py-2 flex items-center justify-center hover:bg-surface-container-lowest rounded-lg border border-outline-variant/30 text-on-surface-variant disabled:opacity-50"
-                            title="Print PDF"
+                            title={t('staffTicketLookup.printPdfAction', 'Print PDF')}
                           >
                             {isProcessing[booking.id] ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileText className="w-4 h-4" />}
                           </button>

@@ -20,6 +20,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -52,12 +53,14 @@ class RentalServiceTest {
     private RentalClients.ShowtimeSlotClient showtimes;
     @Mock
     private RentalNotifier notifier;
+    @Mock
+    private RentalClients.UserSummaryClient userSummaries;
 
     private RentalService service;
 
     @BeforeEach
     void setUp() {
-        service = new RentalService(rentals, rates, rooms, movies, showtimes, CLOCK, RentalRules.neutral(), notifier);
+        service = new RentalService(rentals, rates, rooms, movies, showtimes, CLOCK, RentalRules.neutral(), notifier, userSummaries);
     }
 
     // --- quote ---
@@ -598,6 +601,73 @@ class RentalServiceTest {
         assertEquals(LocalDateTime.of(2026, 11, 2, 12, 15), availability.busy().get(0).endTime());
         assertEquals("SHOWTIME", availability.busy().get(1).source());
         assertEquals(LocalDateTime.of(2026, 11, 2, 13, 45), availability.busy().get(1).startTime());
+    }
+
+    // --- listRates & customer enrichment ---
+
+    @Test
+    void listRates_returnsDefaultAndConfiguredRatesSortedByRoomId() {
+        RentalRoomRate r2 = new RentalRoomRate();
+        r2.setRoomId(2L);
+        r2.setPricePerHour(new BigDecimal("250000.00"));
+        r2.setActive(true);
+        RentalRoomRate r1 = new RentalRoomRate();
+        r1.setRoomId(1L);
+        r1.setPricePerHour(new BigDecimal("180000.00"));
+        r1.setActive(false);
+
+        when(rates.findAll()).thenReturn(List.of(r2, r1));
+
+        RentalModels.RoomRatesResponse response = service.listRates(new RentalModels.Actor(1L, "ADMIN", List.of()));
+
+        assertEquals(new BigDecimal("150000.00"), response.defaultPricePerHour());
+        assertEquals(2, response.rates().size());
+        assertEquals(1L, response.rates().get(0).roomId());
+        assertEquals(new BigDecimal("180000.00"), response.rates().get(0).pricePerHour());
+        assertFalse(response.rates().get(0).active());
+        assertEquals(2L, response.rates().get(1).roomId());
+        assertTrue(response.rates().get(1).active());
+    }
+
+    @Test
+    void listRates_rejectsCustomerWithForbidden() {
+        CustomException ex = assertThrows(
+            CustomException.class,
+            () -> service.listRates(new RentalModels.Actor(5L, "CUSTOMER", List.of()))
+        );
+        assertEquals(403, ex.getStatus().value());
+    }
+
+    @Test
+    void search_enrichesCustomerNameAndEmailFromUserSummaryClient() {
+        RoomRental rental = pending(3L);
+        when(rentals.findIntersecting(any(), any())).thenReturn(List.of(rental));
+        when(userSummaries.getUsersByIds(List.of(7L)))
+            .thenReturn(Map.of(7L, new RentalClients.UserSummary(7L, "Nguyen Van A", "a@cinema.vn", "0901234567")));
+
+        List<RentalModels.RentalView> result = service.search(
+            new RentalModels.Actor(1L, "ADMIN", List.of()), null, null, null, null, null
+        );
+
+        assertEquals(1, result.size());
+        assertEquals("Nguyen Van A", result.get(0).customerName());
+        assertEquals("a@cinema.vn", result.get(0).customerEmail());
+    }
+
+    @Test
+    void search_whenUserSummaryClientFails_fallsBackGracefully() {
+        RoomRental rental = pending(3L);
+        when(rentals.findIntersecting(any(), any())).thenReturn(List.of(rental));
+        when(userSummaries.getUsersByIds(any())).thenThrow(new RuntimeException("identity down"));
+
+        List<RentalModels.RentalView> result = service.search(
+            new RentalModels.Actor(1L, "ADMIN", List.of()), null, null, null, null, null
+        );
+
+        assertEquals(1, result.size());
+        assertEquals(7L, result.get(0).userId());
+        assertEquals(null, result.get(0).customerName());
+        assertEquals(null, result.get(0).customerEmail());
     }
 
     private void stubAvailableRoom() {

@@ -14,4 +14,6 @@ public class StaffValidationStatsResponse {
     private long pendingCheckIns;
     private long totalBookings;
     private int validatorsOnline;
+    private long validatedDelta;
+    private int validatedDeltaPercent;
 }

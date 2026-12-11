@@ -7,6 +7,7 @@ import com.uit.cinema.analytics.dto.RevenuePointResponse;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 public interface DashboardAnalyticsService {
     DashboardOverviewResponse getOverview(LocalDate from, LocalDate to);
@@ -16,4 +17,6 @@ public interface DashboardAnalyticsService {
     List<LiveSaleResponse> getLiveSales(int limit);
 
     List<PopularMovieResponse> getPopularMovies(LocalDate from, LocalDate to, int limit);
+
+    Map<String, Long> getMovieBookingCounts();
 }

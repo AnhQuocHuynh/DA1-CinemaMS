@@ -55,6 +55,19 @@ export interface RentalView {
   expiresAt: string | null;
   refundAmount: number | null;
   refundStatus: RefundStatus;
+  customerName?: string | null;
+  customerEmail?: string | null;
+}
+
+export interface RoomRateItem {
+  roomId: number;
+  pricePerHour: number;
+  active: boolean;
+}
+
+export interface RoomRatesResponse {
+  defaultPricePerHour: number;
+  rates: RoomRateItem[];
 }
 
 export interface BusySlot {

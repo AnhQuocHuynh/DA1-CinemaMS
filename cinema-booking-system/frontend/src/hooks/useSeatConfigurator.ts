@@ -3,6 +3,7 @@ import type { DragEndEvent } from '@dnd-kit/core';
 import { SeatType } from '../types/booking';
 import { adminService } from '../services/adminService';
 import { useToast } from '../contexts/ToastContext';
+import i18n from 'i18next';
 import {
   SeatCell,
   getRowLabel,
@@ -95,7 +96,7 @@ export const useSeatConfigurator = (
         columns,
         seats: seatsToSave
       });
-      addToast('Seat configuration saved successfully!', 'success');
+      addToast(i18n.t('adminSeats.saveSuccess', 'Seat configuration saved successfully!'), 'success');
       setInitialState({
         rows,
         columns,
@@ -103,7 +104,7 @@ export const useSeatConfigurator = (
       });
     } catch (e) {
       console.error(e);
-      addToast('Failed to save configuration.', 'error');
+      addToast(i18n.t('adminSeats.saveError', 'Failed to save configuration.'), 'error');
     } finally {
       setIsSaving(false);
     }

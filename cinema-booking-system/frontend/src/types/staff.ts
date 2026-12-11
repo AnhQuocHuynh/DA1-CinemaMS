@@ -2,6 +2,8 @@ export interface StaffDashboardSummary {
   todayBookings: number;
   totalTicketsSold: number;
   peakHour: string;
+  bookingsDelta?: number;
+  ticketsDelta?: number;
 }
 
 export interface StaffBookingListItem {
@@ -20,6 +22,8 @@ export interface StaffValidationStats {
   pendingCheckIns: number;
   totalBookings: number;
   validatorsOnline: number;
+  validatedDelta?: number;
+  validatedDeltaPercent?: number;
 }
 
 export interface StaffBookingValidation {

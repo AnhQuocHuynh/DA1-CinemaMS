@@ -179,7 +179,7 @@ export const MovieManagement: React.FC = () => {
                             movie.status === 'active'
                               ? 'bg-success-container text-on-success-container'
                               : movie.status === 'draft'
-                                ? 'bg-amber-50 text-amber-700'
+                                ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/30'
                                 : 'bg-surface-container text-on-surface-variant'
                           }`}
                         >

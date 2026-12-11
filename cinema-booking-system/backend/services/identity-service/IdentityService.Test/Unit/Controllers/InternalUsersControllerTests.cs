@@ -9,6 +9,8 @@ using MediatR;
 using Microsoft.AspNetCore.Mvc;
 using Moq;
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
@@ -217,6 +219,45 @@ public class InternalUsersControllerTests
 
         // Assert
         await act.Should().ThrowAsync<UserNotFoundException>();
+    }
+
+    // ─── GetUsersBatch ───────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task GetUsersBatch_WithIds_ReturnsOkWithSummaries()
+    {
+        var summaries = new List<UserSummaryDto>
+        {
+            new(1L, "Alice", "alice@cinema.vn", "0901111111"),
+            new(2L, "Bob", "bob@cinema.vn", null)
+        };
+        _mediatorMock.Setup(m => m.Send(
+                It.Is<GetUsersByIdsInternalQuery>(q => q.Ids.SequenceEqual(new[] { 1L, 2L })),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(summaries);
+
+        var result = await _controller.GetUsersBatch(new InternalUsersController.BatchUserIdsRequest(new[] { 1L, 2L }));
+
+        var okResult = result.Should().BeOfType<OkObjectResult>().Subject;
+        var apiResponse = okResult.Value.Should().BeOfType<ApiResponse<IReadOnlyList<UserSummaryDto>>>().Subject;
+        apiResponse.Success.Should().BeTrue();
+        apiResponse.Data.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task GetUsersBatch_WithNullRequest_SendsEmptyIds()
+    {
+        _mediatorMock.Setup(m => m.Send(
+                It.Is<GetUsersByIdsInternalQuery>(q => q.Ids.Count == 0),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<UserSummaryDto>());
+
+        var result = await _controller.GetUsersBatch(null);
+
+        var okResult = result.Should().BeOfType<OkObjectResult>().Subject;
+        var apiResponse = okResult.Value.Should().BeOfType<ApiResponse<IReadOnlyList<UserSummaryDto>>>().Subject;
+        apiResponse.Success.Should().BeTrue();
+        apiResponse.Data.Should().BeEmpty();
     }
 }
 

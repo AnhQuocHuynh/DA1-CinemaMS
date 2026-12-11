@@ -6,13 +6,21 @@ import { StaffLayout } from '../../components/staff/StaffLayout';
 import { StaffBookingListItem, StaffDashboardSummary } from '../../types/staff';
 import { useTranslation } from 'react-i18next';
 
-export const StaffDashboard: React.FC = () => {
+export interface StaffDashboardProps {
+  initialDashboardData?: StaffDashboardSummary | null;
+  initialBookings?: StaffBookingListItem[];
+}
+
+export const StaffDashboard: React.FC<StaffDashboardProps> = ({
+  initialDashboardData = null,
+  initialBookings = [],
+}) => {
   const navigate = useNavigate();
   const { t } = useTranslation();
 
-  const [dashboardData, setDashboardData] = useState<StaffDashboardSummary | null>(null);
-  const [bookingsList, setBookingsList] = useState<StaffBookingListItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [dashboardData, setDashboardData] = useState<StaffDashboardSummary | null>(initialDashboardData);
+  const [bookingsList, setBookingsList] = useState<StaffBookingListItem[]>(initialBookings);
+  const [isLoading, setIsLoading] = useState(initialDashboardData === null);
 
   const getBookingStatusBadge = (status: StaffBookingListItem['status']) => {
     switch (status) {
@@ -38,6 +46,20 @@ export const StaffDashboard: React.FC = () => {
           className: 'bg-success-container text-on-success-container',
         };
     }
+  };
+
+  const formatYesterdayDelta = (deltaValue?: number) => {
+    const delta = Number(deltaValue ?? 0);
+    const formatted = delta > 0 ? `+${delta}` : `${delta}`;
+    const colorClass =
+      delta > 0 ? 'text-success' : delta < 0 ? 'text-error' : 'text-on-surface-variant';
+    return {
+      text: t('staffDashboard.deltaFromYesterday', {
+        delta: formatted,
+        defaultValue: '{{delta}} from yesterday',
+      }),
+      colorClass,
+    };
   };
 
   useEffect(() => {
@@ -102,7 +124,14 @@ export const StaffDashboard: React.FC = () => {
                       </div>
                       <Ticket className="w-7 h-7 sm:w-8 sm:h-8 text-primary opacity-50" />
                     </div>
-                    <p className="text-xs text-success font-semibold mt-3 sm:mt-4">{t('staffDashboard.plus5', '+5 from yesterday')}</p>
+                    {(() => {
+                      const deltaInfo = formatYesterdayDelta(dashboardData?.bookingsDelta);
+                      return (
+                        <p className={`text-xs font-semibold mt-3 sm:mt-4 ${deltaInfo.colorClass}`}>
+                          {deltaInfo.text}
+                        </p>
+                      );
+                    })()}
                   </div>
 
                   <div className="bg-surface-container rounded-xl p-4 sm:p-6 border border-outline-variant/30">
@@ -113,7 +142,14 @@ export const StaffDashboard: React.FC = () => {
                       </div>
                       <TrendingUp className="w-7 h-7 sm:w-8 sm:h-8 text-success opacity-50" />
                     </div>
-                    <p className="text-xs text-success font-semibold mt-3 sm:mt-4">{t('staffDashboard.plus12', '+12 from yesterday')}</p>
+                    {(() => {
+                      const deltaInfo = formatYesterdayDelta(dashboardData?.ticketsDelta);
+                      return (
+                        <p className={`text-xs font-semibold mt-3 sm:mt-4 ${deltaInfo.colorClass}`}>
+                          {deltaInfo.text}
+                        </p>
+                      );
+                    })()}
                   </div>
 
                   <div className="bg-surface-container rounded-xl p-4 sm:p-6 border border-outline-variant/30">

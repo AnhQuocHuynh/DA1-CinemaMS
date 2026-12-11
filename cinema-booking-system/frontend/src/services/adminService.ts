@@ -5,6 +5,7 @@ import {
   AdminMovieListItem,
   AdminPopularMovie,
   AdminRevenuePoint,
+  AdminSystemHealth,
   AdminTheater,
   AdminUserPermission,
   AdminVoucher,
@@ -67,14 +68,34 @@ export const adminService = {
   },
 
   // ── Movies (CRUD) ──────────────────────────────────────────────────────────
+  getMovieBookingCounts: async (): Promise<Record<string, number>> => {
+    try {
+      const response = await apiClient.get<{ success: boolean; data: Record<string, number | string> }>(
+        '/admin/dashboard/movie-booking-counts'
+      );
+      const raw = response.data?.data ?? {};
+      const normalized: Record<string, number> = {};
+      for (const [movieId, count] of Object.entries(raw)) {
+        normalized[movieId] = Number(count || 0);
+      }
+      return normalized;
+    } catch (error) {
+      console.warn('⚠️ [ADMIN] Failed to fetch movie booking counts, defaulting to 0:', error);
+      return {};
+    }
+  },
+
   getMovieManagement: async (): Promise<AdminMovieListItem[]> => {
     console.log('🎬 [ADMIN] Fetching movies for management...');
-    const response = await apiClient.get<{ success: boolean; data: any[] }>('/movies');
-    return response.data.data.map(m => ({
+    const [moviesResponse, bookingCounts] = await Promise.all([
+      apiClient.get<{ success: boolean; data: any[] }>('/movies/all'),
+      adminService.getMovieBookingCounts(),
+    ]);
+    return moviesResponse.data.data.map(m => ({
       id: m.id,
       title: m.title,
       status: m.active ? 'active' : 'inactive',
-      bookings: Math.floor(Math.random() * 500) // Mock booking count since BE doesn't provide it
+      bookings: bookingCounts[String(m.id)] ?? 0,
     }));
   },
 
@@ -180,6 +201,11 @@ export const adminService = {
         v.discountType === 'PERCENTAGE'
           ? `${v.discountValue}% OFF`
           : `${formatVND(Number(v.discountValue || 0))} OFF`,
+      discountType: v.discountType,
+      discountValue: v.discountValue !== undefined && v.discountValue !== null ? Number(v.discountValue) : undefined,
+      maxDiscountAmount: v.maxDiscountAmount !== undefined && v.maxDiscountAmount !== null ? Number(v.maxDiscountAmount) : null,
+      validFrom: v.validFrom ?? null,
+      validUntil: v.validUntil ?? null,
       expiry: v.validUntil ? new Date(v.validUntil).toLocaleDateString() : 'No Expiry',
       usageUsed: v.usedCount || 0,
       usageLimit: v.usageLimit || null,
@@ -194,9 +220,9 @@ export const adminService = {
   },
 
   updateVoucher: async (id: string | number, voucherData: any) => {
-    console.warn(`🎟️ [ADMIN] Mock updating voucher ${id}... Endpoint PUT /api/vouchers/{id} is missing in backend.`, voucherData);
-    // Missing in backend; mock for now
-    return { id, ...voucherData, status: 'active' };
+    console.log(`🎟️ [ADMIN] Updating voucher ${id}:`, voucherData);
+    const response = await apiClient.put<any>(`/vouchers/${id}`, voucherData);
+    return response.data;
   },
 
   deleteVoucher: async (id: string | number) => {
@@ -261,13 +287,25 @@ export const adminService = {
     await apiClient.put(`/users/${id}/cinema`, { cinemaId });
   },
 
-  /**
-   * @todo NOT IMPLEMENTED — deleting a user from Keycloak is intentionally deferred.
-   *       This mock exists only to prevent UI errors.
-   *       Implement when the feature scope is confirmed.
-   */
-  deleteUser: async (id: string | number) => {
-    console.warn(`🧑‍💼 [ADMIN] deleteUser(${id}) is NOT implemented — this is a deliberate mock.`);
-    return { success: true };
+  getSystemHealth: async (): Promise<AdminSystemHealth | null> => {
+    try {
+      const response = await apiClient.get<{ status?: string; services?: Record<string, string> }>('/health');
+      const rawServices = response.data?.services ?? {};
+      const services: Record<string, string> = {};
+      for (const [key, val] of Object.entries(rawServices)) {
+        services[key] = String(val ?? 'Unknown');
+      }
+      return {
+        status: String(response.data?.status ?? 'Unknown'),
+        services,
+      };
+    } catch {
+      return null;
+    }
+  },
+
+  deleteUser: async (id: string | number): Promise<void> => {
+    console.log(`🧑‍💼 [ADMIN] Deleting user ${id}...`);
+    await apiClient.delete(`/users/${id}`);
   },
 };

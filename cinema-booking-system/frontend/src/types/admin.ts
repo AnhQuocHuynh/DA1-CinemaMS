@@ -66,6 +66,11 @@ export interface AdminVoucher {
   id: string;
   code: string;
   discount: string;
+  discountType?: 'PERCENTAGE' | 'FIXED_AMOUNT';
+  discountValue?: number;
+  maxDiscountAmount?: number | null;
+  validFrom?: string | null;
+  validUntil?: string | null;
   expiry: string;
   usageUsed: number;
   usageLimit: number | null;
@@ -104,6 +109,11 @@ export interface UserDto {
   /** Uppercase Keycloak realm roles, e.g. ["CUSTOMER"] or ["ADMIN"] */
   roles: string[];
   cinemaId?: number | null;
+}
+
+export interface AdminSystemHealth {
+  status: string;
+  services: Record<string, string>;
 }
 
 /** Mirrors IdentityService.Application.DTOs.PagedResult<T> */

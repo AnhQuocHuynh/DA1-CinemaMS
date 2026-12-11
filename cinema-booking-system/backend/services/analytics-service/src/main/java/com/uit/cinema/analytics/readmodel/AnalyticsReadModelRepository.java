@@ -14,4 +14,6 @@ public interface AnalyticsReadModelRepository {
     List<LiveSaleResponse> liveSales(int limit);
 
     List<PopularMovieMetric> popularMovies(LocalDateTime from, LocalDateTime to, int limit);
+
+    Map<String, Long> movieBookingCounts();
 }

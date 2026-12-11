@@ -17,6 +17,8 @@ public interface MovieRepository extends JpaRepository<Movie, Long> {
 
     List<Movie> findByActiveTrueOrderByReleaseDateDesc();
 
+    List<Movie> findAllByOrderByReleaseDateDesc();
+
     @Query("SELECT m FROM Movie m JOIN m.genres g WHERE g.name = :genreName AND m.active = true")
     List<Movie> findByGenreName(String genreName);
 

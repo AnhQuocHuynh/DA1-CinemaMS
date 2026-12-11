@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, Plus, X, Loader2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import dayjs from 'dayjs';
@@ -42,7 +42,37 @@ export const RoomManagement: React.FC = () => {
 
   // Rental Rate State & Modal
   const [roomRates, setRoomRates] = useState<Record<string, number>>({});
+  const [defaultRentalRate, setDefaultRentalRate] = useState<number | null>(null);
   const [isRateModalOpen, setIsRateModalOpen] = useState(false);
+
+  const isMountedRef = useRef(true);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  const loadRoomRates = useCallback(async () => {
+    try {
+      const res = await rentalService.getRoomRates();
+      if (!isMountedRef.current) return;
+      setDefaultRentalRate(res.defaultPricePerHour > 0 ? res.defaultPricePerHour : null);
+      const mapped: Record<string, number> = {};
+      for (const item of res.rates) {
+        if (item.active && item.pricePerHour > 0) {
+          mapped[String(item.roomId)] = item.pricePerHour;
+        }
+      }
+      setRoomRates((prev) => ({ ...mapped, ...prev }));
+    } catch (err) {
+      console.warn('Could not preload bulk room rental rates:', err);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadRoomRates();
+  }, [loadRoomRates]);
   const [rateModalRoom, setRateModalRoom] = useState<{ id: string; name: string } | null>(null);
   const [rateInput, setRateInput] = useState<string>('150000');
   const [isFetchingRate, setIsFetchingRate] = useState(false);
@@ -114,11 +144,8 @@ export const RoomManagement: React.FC = () => {
     setIsRateModalOpen(true);
     setIsFetchingRate(true);
 
-    if (roomRates[room.id]) {
-      setRateInput(String(roomRates[room.id]));
-    } else {
-      setRateInput('150000');
-    }
+    const initialRate = roomRates[room.id] ?? defaultRentalRate;
+    setRateInput(initialRate ? String(initialRate) : '');
 
     try {
       const tomorrowStr = dayjs().add(1, 'day').format('YYYY-MM-DD');
@@ -134,13 +161,14 @@ export const RoomManagement: React.FC = () => {
       if (avail && avail.pricePerHour && avail.pricePerHour > 0) {
         setRateInput(String(avail.pricePerHour));
         setRoomRates((prev) => ({ ...prev, [room.id]: avail.pricePerHour }));
-      } else if (!roomRates[room.id]) {
-        setRateInput('150000');
       }
-    } catch (err) {
-      console.warn('Could not fetch room rental rate, falling back to 150000', err);
-      if (!roomRates[room.id]) {
-        setRateInput('150000');
+    } catch (err: any) {
+      console.warn('Could not fetch room rental rate', err);
+      if (!initialRate) {
+        setRateError(
+          err?.response?.data?.message ||
+            t('adminRooms.rateFetchError', 'Unable to load current room rate. Please enter a rate manually.')
+        );
       }
     } finally {
       setIsFetchingRate(false);
@@ -206,7 +234,10 @@ export const RoomManagement: React.FC = () => {
         <AdminDataState
           isLoading={isLoading}
           isEmpty={!isLoading && theaters.length === 0}
-          onRetry={retry}
+          onRetry={() => {
+            retry();
+            void loadRoomRates();
+          }}
           isRetrying={isRetrying}
           emptyMessage={t('adminRooms.empty', 'No theaters found.')}
           skeleton={<AdminTableSkeleton rows={4} cols={3} />}
@@ -316,6 +347,11 @@ export const RoomManagement: React.FC = () => {
                                       <span className="font-semibold text-on-surface text-xs">
                                         {formatVND(roomRates[room.id])}/hr
                                       </span>
+                                    ) : defaultRentalRate !== null ? (
+                                      <span className="text-xs text-on-surface-variant">
+                                        {formatVND(defaultRentalRate)}/hr{' '}
+                                        <span className="italic">({t('adminRooms.defaultSuffix', 'Default')})</span>
+                                      </span>
                                     ) : (
                                       <span className="text-xs text-on-surface-variant italic">
                                         {t('adminRooms.defaultRateLabel', 'Default / View')}
@@ -358,7 +394,7 @@ export const RoomManagement: React.FC = () => {
                           </div>
                         )}
                         <div className="p-3 bg-surface-container-low/30 text-center">
-                          <button onClick={() => handleAddRoomClick(theater)} className="text-[11px] font-bold text-primary hover:text-blue-900 uppercase tracking-widest flex items-center justify-center gap-2 w-full">
+                          <button onClick={() => handleAddRoomClick(theater)} className="text-[11px] font-bold text-primary hover:opacity-80 uppercase tracking-widest flex items-center justify-center gap-2 w-full">
                             {t('adminRooms.addRoomTo', { theater: theater.name, defaultValue: 'Add Room to {{theater}}' })}
                           </button>
                         </div>
@@ -427,18 +463,18 @@ export const RoomManagement: React.FC = () => {
                 <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1.5">
                   {t('adminRooms.hourlyRateLabel', 'Base Hourly Rate (VND)')}
                 </label>
-                <div className="relative">
+                <div className="flex items-center bg-surface-container-low border border-outline-variant/40 rounded-lg overflow-hidden focus-within:ring-2 focus-within:ring-primary/40">
                   <input
                     type="number"
                     min="1000"
-                    step="10000"
+                    step="1000"
                     required
                     value={rateInput}
                     onChange={(e) => setRateInput(e.target.value)}
-                    className="w-full px-4 py-2.5 bg-surface-container-low border border-outline-variant/40 rounded-lg text-on-surface text-sm focus:outline-none focus:ring-2 focus:ring-primary/40"
+                    className="w-full px-4 py-2.5 bg-transparent text-on-surface text-sm focus:outline-none"
                     placeholder="150000"
                   />
-                  <span className="absolute right-3 top-2.5 text-xs font-semibold text-on-surface-variant">
+                  <span className="px-3 py-2.5 text-xs font-semibold text-on-surface-variant border-l border-outline-variant/30 select-none shrink-0">
                     ₫/hr
                   </span>
                 </div>

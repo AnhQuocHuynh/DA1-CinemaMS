@@ -270,7 +270,7 @@ export const QRChecker: React.FC = () => {
               navigate('/staff/dashboard');
             }}
             className="w-11 h-11 rounded-full bg-surface-container-lowest/10 backdrop-blur-md flex items-center justify-center text-white active:scale-90 transition-transform shrink-0"
-            aria-label="Close scanner"
+            aria-label={t('staffQRChecker.closeScanner', 'Close scanner')}
           >
             <X className="w-5 h-5" />
           </button>
@@ -417,7 +417,7 @@ export const QRChecker: React.FC = () => {
                 type="button"
                 onClick={() => setShowManualSheet(false)}
                 className="w-10 h-10 -mr-2 rounded-lg flex items-center justify-center text-on-surface-variant hover:bg-surface-container"
-                aria-label="Close"
+                aria-label={t('common.close', 'Close')}
               >
                 <X className="w-5 h-5" />
               </button>

@@ -13,6 +13,7 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
 import java.math.BigDecimal;
+import java.util.Optional;
 
 @Component
 public class AuthenticatedUserIdResolver {
@@ -110,6 +111,42 @@ public class AuthenticatedUserIdResolver {
 
     public boolean isJwtEnabled() {
         return jwtEnabled;
+    }
+
+    public Optional<Long> currentStaffCinemaId() {
+        if (hasAnyRole("ADMIN") || !hasAnyRole("STAFF")) {
+            return Optional.empty();
+        }
+
+        Object rawCinemaId = null;
+        HttpServletRequest request = currentHttpRequest();
+        if (request != null) {
+            String headerVal = request.getHeader("X-Cinema-Id");
+            if (StringUtils.hasText(headerVal)) {
+                rawCinemaId = headerVal.trim();
+            }
+        }
+
+        if (rawCinemaId == null) {
+            Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+            if (authentication instanceof JwtAuthenticationToken jwtAuthentication) {
+                Object claimVal = jwtAuthentication.getToken().getClaim("cinema_id");
+                if (claimVal != null && StringUtils.hasText(String.valueOf(claimVal))) {
+                    rawCinemaId = String.valueOf(claimVal).trim();
+                }
+            }
+        }
+
+        if (rawCinemaId == null) {
+            return Optional.empty();
+        }
+
+        try {
+            long cinemaId = new BigDecimal(String.valueOf(rawCinemaId)).longValueExact();
+            return cinemaId > 0 ? Optional.of(cinemaId) : Optional.empty();
+        } catch (ArithmeticException | NumberFormatException exception) {
+            return Optional.empty();
+        }
     }
 
     private Long requireLegacyUserId(Long userId) {

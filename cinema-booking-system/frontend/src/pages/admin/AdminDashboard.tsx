@@ -7,7 +7,7 @@ import { useAdminDashboard } from '../../hooks/useAdminDashboard';
 import { useAdminRooms } from '../../hooks/useAdminRooms';
 import { useAuthStore } from '../../store/authStore';
 import { adminService } from '../../services/adminService';
-import { AdminLiveSale } from '../../types/admin';
+import { AdminLiveSale, AdminSystemHealth } from '../../types/admin';
 import genericPoster from '../../resources/generic_movie_poster.png';
 import { Plus, RefreshCw, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -24,6 +24,24 @@ export const AdminDashboard: React.FC = () => {
   const [modalLiveSales, setModalLiveSales] = useState<AdminLiveSale[]>([]);
   const [isLoadingLiveModal, setIsLoadingLiveModal] = useState(false);
   const [isFabOpen, setIsFabOpen] = useState(false);
+  const [systemHealth, setSystemHealth] = useState<AdminSystemHealth | null>(null);
+  const [healthLoaded, setHealthLoaded] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const pollHealth = async () => {
+      const health = await adminService.getSystemHealth();
+      if (!active) return;
+      setSystemHealth(health);
+      setHealthLoaded(true);
+    };
+    void pollHealth();
+    const interval = setInterval(pollHealth, 60000);
+    return () => {
+      active = false;
+      clearInterval(interval);
+    };
+  }, []);
 
   const fetchModalLiveSales = useCallback(async () => {
     setIsLoadingLiveModal(true);
@@ -221,31 +239,31 @@ export const AdminDashboard: React.FC = () => {
                 </div>
               </div>
 
-              <div className="col-span-12 lg:col-span-4 bg-inverse-surface rounded-xl p-8 shadow-sm text-white">
+              <div className="col-span-12 lg:col-span-4 bg-inverse-surface rounded-xl p-8 shadow-sm text-inverse-on-surface">
                 <div className="flex justify-between items-center mb-8">
-                  <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">{t('adminDashboard.liveFeed', 'Live Feed')}</span>
+                  <span className="text-[10px] font-bold uppercase tracking-widest text-inverse-on-surface/70">{t('adminDashboard.liveFeed', 'Live Feed')}</span>
                   <span className="flex h-2 w-2 rounded-full bg-error animate-pulse"></span>
                 </div>
                 <div className="space-y-6">
                   {liveSales.map((sale) => (
                     <div key={sale.id} className="flex items-center space-x-4">
-                      <div className="w-12 h-12 rounded bg-slate-700/50 flex items-center justify-center overflow-hidden">
+                      <div className="w-12 h-12 rounded bg-inverse-on-surface/10 flex items-center justify-center overflow-hidden">
                         <img src={sale.posterUrl || genericPoster} alt={sale.movieTitle} className="w-full h-full object-cover opacity-80" onError={(e) => { const target = e.target as HTMLImageElement; target.onerror = null; target.src = genericPoster; }} />
                       </div>
                       <div className="flex-1">
                         <h4 className="text-sm font-bold truncate">{sale.movieTitle}</h4>
-                        <p className="text-[10px] text-on-surface-variant uppercase tracking-wider">
+                        <p className="text-[10px] text-inverse-on-surface/70 uppercase tracking-wider">
                           {sale.tickets} {t('adminDashboard.tickets', 'Tickets')} • {sale.screen}
                         </p>
                       </div>
-                      <span className="text-xs font-bold text-primary-fixed-dim">{formatCurrency(sale.amount)}</span>
+                      <span className="text-xs font-bold text-inverse-primary">{formatCurrency(sale.amount)}</span>
                     </div>
                   ))}
                 </div>
                 <button
                   type="button"
                   onClick={() => setIsLiveModalOpen(true)}
-                  className="w-full mt-10 py-3 border border-slate-700 rounded text-[10px] font-bold uppercase tracking-widest hover:bg-inverse-surface/80 transition-colors"
+                  className="w-full mt-10 py-3 border border-inverse-on-surface/20 rounded text-[10px] font-bold uppercase tracking-widest hover:bg-inverse-on-surface/10 transition-colors"
                 >
                   {t('adminDashboard.viewLiveDashboard', 'View Live Dashboard')}
                 </button>
@@ -311,19 +329,19 @@ export const AdminDashboard: React.FC = () => {
                   </div>
                 )}
               </div>
-              <div className="bg-inverse-surface rounded-xl p-6 text-white shadow-sm">
-                <div className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">
+              <div className="bg-inverse-surface rounded-xl p-6 text-inverse-on-surface shadow-sm">
+                <div className="text-[10px] font-bold uppercase tracking-widest text-inverse-on-surface/70">
                   {t('adminDashboard.quickActions', 'Quick Actions')}
                 </div>
                 <div className="mt-6 space-y-4">
                   <button
-                    className="w-full py-3 rounded-lg bg-inverse-surface/60 text-left px-4 text-sm font-semibold"
+                    className="w-full py-3 rounded-lg bg-inverse-on-surface/10 hover:bg-inverse-on-surface/20 transition-colors text-left px-4 text-sm font-semibold"
                     onClick={() => navigate('/admin/rooms')}
                   >
                     {t('adminDashboard.reviewRoomInventory', 'Review Room Inventory')}
                   </button>
                   <button
-                    className="w-full py-3 rounded-lg bg-inverse-surface/60 text-left px-4 text-sm font-semibold"
+                    className="w-full py-3 rounded-lg bg-inverse-on-surface/10 hover:bg-inverse-on-surface/20 transition-colors text-left px-4 text-sm font-semibold"
                     onClick={() => navigate('/admin/showtimes')}
                   >
                     {t('adminDashboard.openSchedulingBoard', 'Open Scheduling Board')}
@@ -333,23 +351,41 @@ export const AdminDashboard: React.FC = () => {
             </section>
 
             <footer className="mt-12 flex flex-col md:flex-row justify-between items-start md:items-center border-t border-outline-variant/30 pt-8 gap-4">
-              <div className="flex items-center space-x-6">
-                <div className="flex items-center space-x-2">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-                  <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">
-                    {t('adminDashboard.projectionSystemsOnline', 'Projection Systems Online')}
-                  </span>
-                </div>
-                <div className="flex items-center space-x-2">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-                  <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">
-                    {t('adminDashboard.paymentGatewayActive', 'Payment Gateway Active')}
-                  </span>
-                </div>
-              </div>
+              {(() => {
+                const showtimeHealthy = systemHealth?.services?.showtime === 'Healthy';
+                const facilityHealthy = systemHealth?.services?.facility === 'Healthy';
+                const projectionOnline = showtimeHealthy && facilityHealthy;
+                const paymentOnline = systemHealth?.services?.payment === 'Healthy';
+                const dotColor = (ok: boolean) =>
+                  !healthLoaded ? 'bg-amber-400' : ok ? 'bg-emerald-500' : 'bg-error';
+                return (
+                  <div className="flex items-center space-x-6">
+                    <div className="flex items-center space-x-2">
+                      <span className={`w-2 h-2 rounded-full ${dotColor(projectionOnline)}`}></span>
+                      <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">
+                        {!healthLoaded
+                          ? t('adminDashboard.projectionSystemsChecking', 'Checking Projection Systems...')
+                          : projectionOnline
+                            ? t('adminDashboard.projectionSystemsOnline', 'Projection Systems Online')
+                            : t('adminDashboard.projectionSystemsOffline', 'Projection Systems Degraded')}
+                      </span>
+                    </div>
+                    <div className="flex items-center space-x-2">
+                      <span className={`w-2 h-2 rounded-full ${dotColor(paymentOnline)}`}></span>
+                      <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">
+                        {!healthLoaded
+                          ? t('adminDashboard.paymentGatewayChecking', 'Checking Payment Gateway...')
+                          : paymentOnline
+                            ? t('adminDashboard.paymentGatewayActive', 'Payment Gateway Active')
+                            : t('adminDashboard.paymentGatewayOffline', 'Payment Gateway Unavailable')}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })()}
               <div className="flex items-center space-x-4">
                 <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">v2.4.0 Stable</span>
-                <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">© 2023 The Digital Architect</span>
+                <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">© {new Date().getFullYear()} CinemaMS</span>
               </div>
             </footer>
 
@@ -414,7 +450,7 @@ export const AdminDashboard: React.FC = () => {
                   type="button"
                   onClick={fetchModalLiveSales}
                   disabled={isLoadingLiveModal}
-                  aria-label="Refresh live sales"
+                  aria-label={t('adminDashboard.refreshLiveSales', 'Refresh live sales')}
                   className="p-2 rounded-lg text-on-surface-variant hover:bg-surface-container transition-colors disabled:opacity-50"
                 >
                   <RefreshCw className={`w-4 h-4 ${isLoadingLiveModal ? 'animate-spin' : ''}`} />
@@ -422,7 +458,7 @@ export const AdminDashboard: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setIsLiveModalOpen(false)}
-                  aria-label="Close live sales"
+                  aria-label={t('adminDashboard.closeLiveSales', 'Close live sales')}
                   className="p-2 rounded-lg text-on-surface-variant hover:bg-surface-container transition-colors"
                 >
                   <X className="w-4 h-4" />
@@ -442,7 +478,7 @@ export const AdminDashboard: React.FC = () => {
                     key={sale.id}
                     className="flex items-center gap-4 p-3 rounded-xl bg-surface-container-low border border-outline-variant/20"
                   >
-                    <div className="w-11 h-11 rounded bg-slate-700/30 overflow-hidden shrink-0">
+                    <div className="w-11 h-11 rounded bg-surface-container-high overflow-hidden shrink-0">
                       <img
                         src={sale.posterUrl || genericPoster}
                         alt={sale.movieTitle}

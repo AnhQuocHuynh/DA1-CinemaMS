@@ -87,6 +87,20 @@ public class UsersController : ControllerBase
         return NoContent();
     }
 
+    [HttpDelete("{id}")]
+    [Authorize(Roles = "admin,ADMIN")]
+    public async Task<IActionResult> DeleteUser(long id)
+    {
+        var currentUserId = ResolveUserId();
+        if (currentUserId.HasValue && currentUserId.Value == id)
+        {
+            return BadRequest(ApiResponse<object>.Error("You cannot delete your own account."));
+        }
+
+        await _mediator.Send(new DeleteUserCommand(id));
+        return NoContent();
+    }
+
     [HttpPut("me")]
     [Authorize]
     public async Task<IActionResult> UpdateCurrentUser([FromBody] UpdateUserProfileCommand command)
