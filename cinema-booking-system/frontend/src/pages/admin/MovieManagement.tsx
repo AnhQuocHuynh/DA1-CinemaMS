@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Plus, Search } from 'lucide-react';
 import { AdminLayout } from '../../components/admin/AdminLayout';
 import { AdminPageHeader } from '../../components/admin/AdminPageHeader';
@@ -21,6 +21,20 @@ export const MovieManagement: React.FC = () => {
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [recalculateMessage, setRecalculateMessage] = useState('');
   const [selectedMovie, setSelectedMovie] = useState<any>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
+
+  const filteredMovies = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return movies.filter((movie) => {
+      if (statusFilter !== 'all' && movie.status !== statusFilter) return false;
+      if (!q) return true;
+      return (
+        movie.title.toLowerCase().includes(q) ||
+        movie.status.toLowerCase().includes(q)
+      );
+    });
+  }, [movies, searchQuery, statusFilter]);
 
   const handleRecalculate = async () => {
     setRecalculateMessage('');
@@ -99,17 +113,34 @@ export const MovieManagement: React.FC = () => {
             <div className="flex items-center gap-3 bg-surface-container-highest px-4 py-2 rounded-lg w-full md:w-80">
               <Search className="w-4 h-4 text-outline" />
               <input
-                className="bg-transparent border-none focus:ring-0 text-sm w-full placeholder:text-outline"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="bg-transparent border-none focus:ring-0 text-sm w-full placeholder:text-outline outline-none"
                 placeholder={t('adminMovies.searchTitle', 'Search by title or status')}
-                type="text"
+                type="search"
               />
             </div>
-            <div className="flex items-center gap-3 text-xs font-semibold text-on-surface-variant">
-              <span>{t('adminMovies.active', 'Active')}</span>
-              <span className="w-1.5 h-1.5 rounded-full bg-outline-variant"></span>
-              <span>{t('adminMovies.draft', 'Draft')}</span>
-              <span className="w-1.5 h-1.5 rounded-full bg-outline-variant"></span>
-              <span>{t('adminMovies.archived', 'Archived')}</span>
+            <div className="flex items-center gap-2 text-xs font-semibold">
+              {(
+                [
+                  { id: 'all', label: t('common.all', 'All') },
+                  { id: 'active', label: t('adminMovies.active', 'Active') },
+                  { id: 'inactive', label: t('adminMovies.inactive', 'Inactive') },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setStatusFilter(tab.id)}
+                  className={`px-3 py-1.5 rounded-lg transition-colors ${
+                    statusFilter === tab.id
+                      ? 'bg-primary text-on-primary'
+                      : 'bg-surface-container text-on-surface-variant hover:bg-surface-container-high'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
             </div>
           </div>
 
@@ -132,30 +163,38 @@ export const MovieManagement: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-surface-container">
-                {movies.map((movie) => (
-                  <tr key={movie.id} className="hover:bg-surface-container-low transition-colors">
-                    <td className="px-6 py-4 font-medium text-on-surface">{movie.title}</td>
-                    <td className="px-6 py-4">
-                      <span
-                        className={`px-2 py-1 rounded text-[10px] font-bold uppercase tracking-tight ${
-                          movie.status === 'active'
-                            ? 'bg-success-container text-on-success-container'
-                            : movie.status === 'draft'
-                              ? 'bg-amber-50 text-amber-700'
-                              : 'bg-surface-container text-on-surface-variant'
-                        }`}
-                      >
-                        {movie.status}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4 text-sm text-on-surface">{movie.bookings}</td>
-                    <td className="px-6 py-4 text-sm text-on-surface"><RatingBadge type="movie" id={movie.id} /></td>
-                    <td className="px-6 py-4 text-right space-x-2">
-                      <button onClick={() => handleEditClick(movie.id)} className="px-3 py-1 bg-primary text-on-primary rounded text-xs hover:opacity-90">{t('adminMovies.edit', 'Edit')}</button>
-                      <button onClick={() => handleDeleteClick(movie.id)} className="px-3 py-1 bg-error text-on-error rounded text-xs hover:opacity-90">{t('adminMovies.delete', 'Delete')}</button>
+                {filteredMovies.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="px-6 py-10 text-center text-sm text-on-surface-variant">
+                      {t('adminMovies.emptyMatch', 'No movies match your search.')}
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  filteredMovies.map((movie) => (
+                    <tr key={movie.id} className="hover:bg-surface-container-low transition-colors">
+                      <td className="px-6 py-4 font-medium text-on-surface">{movie.title}</td>
+                      <td className="px-6 py-4">
+                        <span
+                          className={`px-2 py-1 rounded text-[10px] font-bold uppercase tracking-tight ${
+                            movie.status === 'active'
+                              ? 'bg-success-container text-on-success-container'
+                              : movie.status === 'draft'
+                                ? 'bg-amber-50 text-amber-700'
+                                : 'bg-surface-container text-on-surface-variant'
+                          }`}
+                        >
+                          {movie.status}
+                        </span>
+                      </td>
+                      <td className="px-6 py-4 text-sm text-on-surface">{movie.bookings}</td>
+                      <td className="px-6 py-4 text-sm text-on-surface"><RatingBadge type="movie" id={movie.id} /></td>
+                      <td className="px-6 py-4 text-right space-x-2">
+                        <button onClick={() => handleEditClick(movie.id)} className="px-3 py-1 bg-primary text-on-primary rounded text-xs hover:opacity-90">{t('adminMovies.edit', 'Edit')}</button>
+                        <button onClick={() => handleDeleteClick(movie.id)} className="px-3 py-1 bg-error text-on-error rounded text-xs hover:opacity-90">{t('adminMovies.delete', 'Delete')}</button>
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </AdminDataState>

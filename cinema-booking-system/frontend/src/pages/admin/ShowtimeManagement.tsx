@@ -34,6 +34,8 @@ export const ShowtimeManagement: React.FC = () => {
 
   const [movieMap, setMovieMap] = useState<Record<number, string>>({});
   const [eventMap, setEventMap] = useState<Record<number, string>>({});
+  const [moviePosterMap, setMoviePosterMap] = useState<Record<number, string>>({});
+  const [eventPosterMap, setEventPosterMap] = useState<Record<number, string>>({});
 
   // ── Load all showtimes (all rooms across all theaters) ─────────────────────
   const loadAllShowtimes = useCallback(async () => {
@@ -63,12 +65,22 @@ export const ShowtimeManagement: React.FC = () => {
       setFlatRooms(rooms);
 
       const mMap: Record<number, string> = {};
-      movies.forEach(m => mMap[m.id] = m.title);
+      const mPosterMap: Record<number, string> = {};
+      movies.forEach((m) => {
+        mMap[m.id] = m.title;
+        if (m.posterUrl) mPosterMap[m.id] = m.posterUrl;
+      });
       setMovieMap(mMap);
+      setMoviePosterMap(mPosterMap);
 
       const eMap: Record<number, string> = {};
-      events.forEach(e => eMap[e.id] = e.name);
+      const ePosterMap: Record<number, string> = {};
+      events.forEach((e) => {
+        eMap[e.id] = e.name;
+        if (e.imageUrl) ePosterMap[e.id] = e.imageUrl;
+      });
       setEventMap(eMap);
+      setEventPosterMap(ePosterMap);
 
       const allShowtimes = await Promise.all(
         rooms.map((r) => showtimeService.getShowtimesByRoom(r.roomId)),
@@ -339,9 +351,20 @@ export const ShowtimeManagement: React.FC = () => {
                                           <div className="flex items-center gap-3">
                                             <div className="w-8 h-10 bg-surface-container-high rounded overflow-hidden flex-shrink-0">
                                               <img
-                                                src={genericPoster}
+                                                src={
+                                                  (st.movieId
+                                                    ? moviePosterMap[st.movieId]
+                                                    : st.eventId
+                                                      ? eventPosterMap[st.eventId]
+                                                      : undefined) || genericPoster
+                                                }
                                                 alt=""
                                                 className="w-full h-full object-cover"
+                                                onError={(e) => {
+                                                  const target = e.target as HTMLImageElement;
+                                                  target.onerror = null;
+                                                  target.src = genericPoster;
+                                                }}
                                               />
                                             </div>
                                             <div>

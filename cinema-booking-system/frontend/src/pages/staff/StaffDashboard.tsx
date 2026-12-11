@@ -3,15 +3,42 @@ import { useNavigate } from 'react-router-dom';
 import { Camera, Clock, TrendingUp, Ticket } from 'lucide-react';
 import { staffService } from '../../services/staffService';
 import { StaffLayout } from '../../components/staff/StaffLayout';
+import { StaffBookingListItem, StaffDashboardSummary } from '../../types/staff';
 import { useTranslation } from 'react-i18next';
 
 export const StaffDashboard: React.FC = () => {
   const navigate = useNavigate();
   const { t } = useTranslation();
 
-  const [dashboardData, setDashboardData] = useState<any>(null);
-  const [bookingsList, setBookingsList] = useState<any[]>([]);
+  const [dashboardData, setDashboardData] = useState<StaffDashboardSummary | null>(null);
+  const [bookingsList, setBookingsList] = useState<StaffBookingListItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+
+  const getBookingStatusBadge = (status: StaffBookingListItem['status']) => {
+    switch (status) {
+      case 'pending':
+        return {
+          label: t('staffDashboard.statusPending', 'Pending'),
+          className: 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300',
+        };
+      case 'cancelled':
+        return {
+          label: t('staffDashboard.statusCancelled', 'Cancelled'),
+          className: 'bg-error-container text-on-error-container',
+        };
+      case 'validated':
+        return {
+          label: t('staffDashboard.statusValidated', 'Validated'),
+          className: 'bg-primary-container text-on-primary-container',
+        };
+      case 'confirmed':
+      default:
+        return {
+          label: t('staffDashboard.confirmed', 'Confirmed'),
+          className: 'bg-success-container text-on-success-container',
+        };
+    }
+  };
 
   useEffect(() => {
     const loadData = async () => {
@@ -111,7 +138,9 @@ export const StaffDashboard: React.FC = () => {
 
                 {/* Mobile Cards (< md) */}
                 <div className="md:hidden space-y-3">
-                  {bookingsList.map((booking, index) => (
+                  {bookingsList.map((booking, index) => {
+                    const badge = getBookingStatusBadge(booking.status);
+                    return (
                     <article
                       key={`dash-mobile-${index}`}
                       className="bg-surface-container rounded-xl p-4 border border-outline-variant/30 space-y-2"
@@ -121,8 +150,8 @@ export const StaffDashboard: React.FC = () => {
                           <span className="font-mono text-xs text-on-surface-variant">{booking.id}</span>
                           <p className="font-bold text-sm text-on-surface truncate">{booking.customer}</p>
                         </div>
-                        <span className="px-2.5 py-1 bg-success-container text-on-success-container rounded-full text-[11px] font-semibold whitespace-nowrap shrink-0">
-                          {t('staffDashboard.confirmed', 'Confirmed')}
+                        <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap shrink-0 ${badge.className}`}>
+                          {badge.label}
                         </span>
                       </div>
                       <p className="text-sm font-medium text-on-surface">{booking.movieTitle}</p>
@@ -133,7 +162,8 @@ export const StaffDashboard: React.FC = () => {
                         </span>
                       </div>
                     </article>
-                  ))}
+                    );
+                  })}
                 </div>
 
                 {/* Desktop / Tablet Table (>= md) */}
@@ -150,7 +180,9 @@ export const StaffDashboard: React.FC = () => {
                       </tr>
                     </thead>
                     <tbody>
-                      {bookingsList.map((booking, index) => (
+                      {bookingsList.map((booking, index) => {
+                        const badge = getBookingStatusBadge(booking.status);
+                        return (
                         <tr key={index} className="border-b border-outline-variant/20 hover:bg-surface-container-low transition-colors">
                           <td className="px-6 py-4 text-on-surface font-mono text-sm">{booking.id}</td>
                           <td className="px-6 py-4 text-on-surface">{booking.customer}</td>
@@ -162,12 +194,13 @@ export const StaffDashboard: React.FC = () => {
                             </span>
                           </td>
                           <td className="px-6 py-4">
-                            <span className="px-3 py-1 bg-success-container text-on-success-container rounded-full text-xs font-semibold whitespace-nowrap">
-                              {t('staffDashboard.confirmed', 'Confirmed')}
+                            <span className={`px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap ${badge.className}`}>
+                              {badge.label}
                             </span>
                           </td>
                         </tr>
-                      ))}
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>

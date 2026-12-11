@@ -78,16 +78,18 @@ export const staffService = {
   },
 
   lookupTicket: async (query: string): Promise<StaffBookingValidation> => {
+    const trimmed = query.trim();
     const response = await apiClient.get<{
       orderId: number;
       ticketCode: string;
       movieTitle?: string;
       eventTitle?: string;
       displayTitle?: string;
+      seatLabel?: string;
       startTime?: string;
       status: string;
       userId?: number;
-    }>(`/tickets/code/${encodeURIComponent(query)}`);
+    }>(`/tickets/code/${encodeURIComponent(trimmed)}`);
 
     const showtime = response.data.startTime
       ? new Date(response.data.startTime).toLocaleString('vi-VN', {
@@ -99,12 +101,31 @@ export const staffService = {
         })
       : 'N/A';
 
+    const ticketCode = response.data.ticketCode || trimmed.toUpperCase();
+    const bookingRef = response.data.orderId ? `#BK-${response.data.orderId}` : '';
+    const customerName = response.data.userId
+      ? `Customer #${response.data.userId}${bookingRef ? ` (${bookingRef})` : ''}`
+      : bookingRef
+        ? `Order ${bookingRef}`
+        : 'Unknown customer';
+    const baseTitle =
+      response.data.displayTitle || response.data.movieTitle || response.data.eventTitle || 'Unknown showtime';
+    const movieTitle = response.data.seatLabel ? `${baseTitle} • Seat ${response.data.seatLabel}` : baseTitle;
+    const status: StaffBookingValidation['status'] =
+      response.data.status === 'CHECKED_IN' || response.data.status === 'USED'
+        ? 'validated'
+        : response.data.status === 'CANCELLED' || response.data.status === 'REFUNDED'
+          ? 'cancelled'
+          : 'pending';
+
     return {
-      id: `#BK-${response.data.orderId}`,
-      customerName: response.data.userId ? `Customer #${response.data.userId}` : 'Unknown customer',
-      movieTitle: response.data.displayTitle || response.data.movieTitle || response.data.eventTitle || 'Unknown showtime',
+      id: ticketCode,
+      orderId: response.data.orderId,
+      seatLabel: response.data.seatLabel,
+      customerName,
+      movieTitle,
       showtime,
-      status: response.data.status === 'CHECKED_IN' ? 'validated' : 'pending',
+      status,
     };
   },
 };
