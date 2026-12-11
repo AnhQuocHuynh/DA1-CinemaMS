@@ -65,6 +65,16 @@ outbox:
     confirm-timeout: ${OUTBOX_DISPATCHER_CONFIRM_TIMEOUT:5s}
 
 booking:
+  ticket:
+    expiration-enabled: ${BOOKING_TICKET_EXPIRATION_ENABLED:true}
+    expiration-interval-ms: ${BOOKING_TICKET_EXPIRATION_INTERVAL_MS:300000}
+    expiration-grace-minutes: ${BOOKING_TICKET_EXPIRATION_GRACE_MINUTES:0}
+    checkin-cutoff-mode: ${BOOKING_TICKET_CHECKIN_CUTOFF_MODE:END_TIME}
+    checkin-grace-minutes: ${BOOKING_TICKET_CHECKIN_GRACE_MINUTES:0}
+  order:
+    pending-cleanup-enabled: ${BOOKING_ORDER_PENDING_CLEANUP_ENABLED:true}
+    pending-cleanup-interval-ms: ${BOOKING_ORDER_PENDING_CLEANUP_INTERVAL_MS:300000}
+    pending-cleanup-minutes: ${BOOKING_ORDER_PENDING_CLEANUP_MINUTES:45}
   messaging:
     payment-events:
       enabled: ${BOOKING_PAYMENT_EVENTS_ENABLED:false}

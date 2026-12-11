@@ -287,12 +287,14 @@ public class StaffBookingServiceImpl implements StaffBookingService {
         long yesterdayValidated;
         long totalBookings;
         long pendingCheckIns;
+        long expiredTickets;
 
         if (staffCinemaId.isEmpty()) {
             totalValidated = ticketRepository.countByCreatedAtBetweenAndStatus(startOfDay, endOfDay, Ticket.TicketStatus.CHECKED_IN);
             yesterdayValidated = ticketRepository.countByCreatedAtBetweenAndStatus(yesterdayStart, yesterdayEnd, Ticket.TicketStatus.CHECKED_IN);
             totalBookings = orderRepository.countByCreatedAtBetween(startOfDay, endOfDay);
             pendingCheckIns = ticketRepository.countByCreatedAtBetweenAndStatus(startOfDay, endOfDay, Ticket.TicketStatus.VALID);
+            expiredTickets = ticketRepository.countByCreatedAtBetweenAndStatus(startOfDay, endOfDay, Ticket.TicketStatus.EXPIRED);
         } else {
             Map<Long, Optional<Long>> showtimeCinemaCache = new HashMap<>();
             List<Order> todayOrders = filterOrdersByCinema(
@@ -308,6 +310,7 @@ public class StaffBookingServiceImpl implements StaffBookingService {
             totalValidated = countTicketsForOrdersByStatus(todayOrders, Ticket.TicketStatus.CHECKED_IN);
             yesterdayValidated = countTicketsForOrdersByStatus(yesterdayOrders, Ticket.TicketStatus.CHECKED_IN);
             pendingCheckIns = countTicketsForOrdersByStatus(todayOrders, Ticket.TicketStatus.VALID);
+            expiredTickets = countTicketsForOrdersByStatus(todayOrders, Ticket.TicketStatus.EXPIRED);
             totalBookings = todayOrders.size();
         }
 
@@ -319,6 +322,7 @@ public class StaffBookingServiceImpl implements StaffBookingService {
         return StaffValidationStatsResponse.builder()
                 .totalValidated(totalValidated)
                 .pendingCheckIns(pendingCheckIns)
+                .expiredTickets(expiredTickets)
                 .totalBookings(totalBookings)
                 .validatorsOnline(1)
                 .validatedDelta(validatedDelta)
@@ -336,8 +340,15 @@ public class StaffBookingServiceImpl implements StaffBookingService {
                 new HashMap<>()
         );
 
-        return paidOrders.stream()
+        List<Order> limitedOrders = paidOrders.stream()
                 .limit(limit > 0 ? limit : 20)
+                .toList();
+        Map<Long, ShowtimeScheduleView> scheduleById = fetchSchedulesSafely(
+                limitedOrders.stream().map(Order::getShowtimeId).toList()
+        );
+        LocalDateTime now = LocalDateTime.now();
+
+        return limitedOrders.stream()
                 .map(order -> {
                     OrderResponse orderRes = orderResponseMapper.toResponse(order);
                     String customer = (order.getCustomerName() != null && !order.getCustomerName().isBlank())
@@ -346,9 +357,7 @@ public class StaffBookingServiceImpl implements StaffBookingService {
                     String showtimeStr = orderRes.getStartTime() != null
                             ? orderRes.getStartTime().format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"))
                             : "N/A";
-                    boolean hasPendingTickets = order.getTickets() == null || order.getTickets().isEmpty()
-                            || order.getTickets().stream().anyMatch(ticket -> ticket.getStatus() == Ticket.TicketStatus.VALID);
-                    String status = hasPendingTickets ? "pending" : "validated";
+                    String status = resolveValidationStatus(order, orderRes, scheduleById.get(order.getShowtimeId()), now);
                     return StaffBookingValidationResponse.builder()
                             .id("#BK-" + order.getId())
                             .customerName(customer)
@@ -358,6 +367,65 @@ public class StaffBookingServiceImpl implements StaffBookingService {
                             .build();
                 })
                 .toList();
+    }
+
+    private Map<Long, ShowtimeScheduleView> fetchSchedulesSafely(List<Long> showtimeIds) {
+        if (showtimeIds == null || showtimeIds.isEmpty()) {
+            return Map.of();
+        }
+        try {
+            List<ShowtimeScheduleView> schedules = seatReservationService.findSchedules(showtimeIds);
+            if (schedules == null || schedules.isEmpty()) {
+                return Map.of();
+            }
+            return schedules.stream()
+                    .filter(s -> s != null && s.showtimeId() != null)
+                    .collect(Collectors.toMap(ShowtimeScheduleView::showtimeId, Function.identity(), (a, b) -> a));
+        } catch (RuntimeException ex) {
+            log.warn("Could not batch-fetch showtime schedules for validation list: {}", ex.getMessage());
+            return Map.of();
+        }
+    }
+
+    private String resolveValidationStatus(
+            Order order,
+            OrderResponse orderRes,
+            ShowtimeScheduleView schedule,
+            LocalDateTime now
+    ) {
+        List<Ticket.TicketStatus> statuses = (order.getTickets() != null && !order.getTickets().isEmpty())
+                ? order.getTickets().stream().map(Ticket::getStatus).filter(java.util.Objects::nonNull).toList()
+                : (orderRes.getTickets() != null
+                        ? orderRes.getTickets().stream().map(OrderResponse.OrderTicketResponse::getStatus).filter(java.util.Objects::nonNull).toList()
+                        : List.of());
+
+        boolean showtimeEnded = isShowtimeEnded(schedule, orderRes, now);
+
+        if (statuses.contains(Ticket.TicketStatus.VALID)) {
+            return showtimeEnded ? "expired" : "pending";
+        }
+        if (statuses.contains(Ticket.TicketStatus.CHECKED_IN)) {
+            return "validated";
+        }
+        if (statuses.contains(Ticket.TicketStatus.EXPIRED)) {
+            return "expired";
+        }
+        if (statuses.contains(Ticket.TicketStatus.REFUNDED) || statuses.contains(Ticket.TicketStatus.CANCELLED)) {
+            return "cancelled";
+        }
+        return showtimeEnded ? "expired" : "pending";
+    }
+
+    private boolean isShowtimeEnded(ShowtimeScheduleView schedule, OrderResponse orderRes, LocalDateTime now) {
+        if (schedule != null) {
+            if ("ENDED".equalsIgnoreCase(schedule.status()) || "CANCELLED".equalsIgnoreCase(schedule.status())) {
+                return true;
+            }
+            if (schedule.endTime() != null && now.isAfter(schedule.endTime())) {
+                return true;
+            }
+        }
+        return orderRes != null && orderRes.getEndTime() != null && now.isAfter(orderRes.getEndTime());
     }
 
     private List<Order> filterOrdersByCinema(

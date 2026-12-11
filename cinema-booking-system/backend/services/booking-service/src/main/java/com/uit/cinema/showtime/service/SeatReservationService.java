@@ -7,6 +7,8 @@ import com.uit.cinema.showtime.service.contract.SeatReleaseRequest;
 import com.uit.cinema.showtime.service.contract.ShowtimeSeatView;
 import com.uit.cinema.showtime.service.contract.ShowtimeScheduleView;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -61,6 +63,13 @@ public interface SeatReservationService {
      * Read a nullable showtime schedule projection for read models.
      */
     Optional<ShowtimeScheduleView> findSchedule(Long showtimeId);
+
+    /**
+     * Batch-read showtime schedule projections for a set of showtime IDs.
+     */
+    default List<ShowtimeScheduleView> findSchedules(Collection<Long> showtimeIds) {
+        return List.of();
+    }
 
     /**
      * Read a nullable showtime-seat projection for read models.

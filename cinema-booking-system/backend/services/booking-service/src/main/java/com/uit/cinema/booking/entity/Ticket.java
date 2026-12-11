@@ -46,6 +46,6 @@ public class Ticket {
     private LocalDateTime createdAt;
 
     public enum TicketStatus {
-        VALID, CHECKED_IN, CANCELLED, REFUNDED
+        VALID, CHECKED_IN, CANCELLED, REFUNDED, EXPIRED
     }
 }

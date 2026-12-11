@@ -63,8 +63,10 @@ public class OrderResponseMapper {
         boolean refundable = false;
         int refundPercent = 0;
         if (order.getStatus() == Order.OrderStatus.PAID && showtime.isPresent() && showtime.get().startTime() != null) {
-            boolean anyCheckedIn = tickets.stream().anyMatch(t -> t.getStatus() == Ticket.TicketStatus.CHECKED_IN);
-            if (!anyCheckedIn) {
+            boolean anyCheckedInOrExpired = tickets.stream().anyMatch(
+                t -> t.getStatus() == Ticket.TicketStatus.CHECKED_IN || t.getStatus() == Ticket.TicketStatus.EXPIRED
+            );
+            if (!anyCheckedInOrExpired) {
                 refundPercent = calculateRefundPercent(showtime.get().startTime(), LocalDateTime.now());
                 refundable = refundPercent > 0;
             }

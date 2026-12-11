@@ -2,10 +2,12 @@ package com.uit.cinema.booking.service;
 
 import com.uit.cinema.booking.entity.Order;
 import com.uit.cinema.booking.entity.Ticket;
+import com.uit.cinema.booking.entity.Voucher;
 import com.uit.cinema.booking.messaging.PaymentEventOutcome;
 import com.uit.cinema.booking.outbox.BookingOutboxEventWriter;
 import com.uit.cinema.booking.repository.OrderRepository;
 import com.uit.cinema.booking.repository.TicketRepository;
+import com.uit.cinema.booking.repository.VoucherRepository;
 import com.uit.cinema.booking.service.Impl.PaymentServiceImpl;
 import com.uit.cinema.core.exception.CustomException;
 import com.uit.cinema.showtime.service.SeatReservationService;
@@ -41,6 +43,8 @@ class PaymentServiceImplTest {
     private OrderRepository orderRepository;
     @Mock
     private TicketRepository ticketRepository;
+    @Mock
+    private VoucherRepository voucherRepository;
     @Mock
     private TicketGenerationService ticketGenerationService;
     @Mock
@@ -457,6 +461,62 @@ class PaymentServiceImplTest {
         assertEquals(Order.OrderStatus.PENDING, order.getStatus());
         verify(httpPaymentService, never()).executeOrderRefund(any(), any(), any());
         verify(bookingOutboxEventWriter, never()).orderCancelled(any(), any(), any());
+    }
+
+    @Test
+    void applyCompletedPayment_whenShowtimeEnded_compensatesWithOrderCancelled() {
+        Order order = buildOrder(1L, Order.OrderStatus.PENDING);
+        order.setVoucherId(77L);
+        Voucher voucher = Voucher.builder().id(77L).usedCount(3).build();
+        when(orderRepository.findById(1L)).thenReturn(Optional.of(order));
+        when(seatReservationService.getSchedule(100L)).thenReturn(scheduleInHours(-5));
+        when(seatReservationService.confirmHeldSeats(any()))
+            .thenThrow(new CustomException("Showtime has already ended", HttpStatus.CONFLICT, "SHOWTIME_ENDED"));
+        when(orderRepository.save(any(Order.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(voucherRepository.findById(77L)).thenReturn(Optional.of(voucher));
+
+        PaymentEventOutcome outcome = paymentService.applyCompletedPayment(
+            1L, 10L, "STRIPE", "txn_late", new BigDecimal("100.00")
+        );
+
+        assertEquals(PaymentEventOutcome.APPLIED, outcome);
+        assertEquals(Order.OrderStatus.CANCELLED, order.getStatus());
+        assertEquals(2, voucher.getUsedCount());
+        verify(bookingOutboxEventWriter).orderCancelled(1L, 10L, "SHOWTIME_ENDED_AFTER_PAYMENT");
+        verify(httpPaymentService, never()).executeOrderRefund(any(), any(), any());
+    }
+
+    @Test
+    void applyExpiredPayment_restoresVoucherUsageAndCancelsOrder() {
+        Order order = buildOrder(1L, Order.OrderStatus.PENDING);
+        order.setVoucherId(88L);
+        Voucher voucher = Voucher.builder().id(88L).usedCount(2).build();
+        when(orderRepository.findById(1L)).thenReturn(Optional.of(order));
+        when(orderRepository.save(any(Order.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(voucherRepository.findById(88L)).thenReturn(Optional.of(voucher));
+
+        PaymentEventOutcome outcome = paymentService.applyExpiredPayment(1L, 10L, "PENDING_TIMEOUT");
+
+        assertEquals(PaymentEventOutcome.APPLIED, outcome);
+        assertEquals(Order.OrderStatus.CANCELLED, order.getStatus());
+        assertEquals(1, voucher.getUsedCount());
+        verify(seatReservationService).releaseHeldSeats(any(SeatBookingRequest.class));
+        verify(bookingOutboxEventWriter).orderCancelled(1L, 10L, "PENDING_TIMEOUT");
+    }
+
+    @Test
+    void applyFailedPayment_restoresVoucherUsage() {
+        Order order = buildOrder(1L, Order.OrderStatus.PENDING);
+        order.setVoucherId(89L);
+        Voucher voucher = Voucher.builder().id(89L).usedCount(1).build();
+        when(orderRepository.findById(1L)).thenReturn(Optional.of(order));
+        when(orderRepository.save(any(Order.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(voucherRepository.findById(89L)).thenReturn(Optional.of(voucher));
+
+        PaymentEventOutcome outcome = paymentService.applyFailedPayment(1L, 10L, "card declined");
+
+        assertEquals(PaymentEventOutcome.APPLIED, outcome);
+        assertEquals(0, voucher.getUsedCount());
     }
 
     private ShowtimeScheduleView scheduleInHours(long hours) {

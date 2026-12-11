@@ -172,11 +172,7 @@ public class OrderServiceImpl implements OrderService {
     }
 
     private void restoreVoucherUsage(Order stale) {
-        if (stale.getVoucherId() == null) {
-            return;
-        }
-        voucherRepository.findById(stale.getVoucherId())
-            .ifPresent(voucher -> voucher.setUsedCount(Math.max(0, voucher.getUsedCount() - 1)));
+        VoucherUsageSupport.restoreVoucherUsage(voucherRepository, stale);
     }
 
     /**
