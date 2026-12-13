@@ -275,7 +275,27 @@ class ShowtimeServiceImplTest {
         ShowtimeSeatResponse result = showtimeService.getSeatById(10L);
 
         assertEquals("holding", result.getStatus());
+        assertEquals(4L, result.getHeldByUserId());
         assertTrue(result.getHoldTtlSeconds() > 0);
+    }
+
+    @Test
+    void getSeatById_WhenDatabaseHoldExpired_ClearsHeldByUserId() {
+        ShowtimeSeat seat = seat();
+        seat.setStatus(ShowtimeSeat.SeatStatus.HELD);
+        seat.setHeldByUserId(4L);
+        seat.setHoldExpiresAt(Instant.now().minusSeconds(30));
+        ShowtimeSeatResponse mapped = new ShowtimeSeatResponse();
+        mapped.setHeldByUserId(4L);
+        when(showtimeSeatRepository.findById(10L)).thenReturn(Optional.of(seat));
+        when(facilityReadService.findSeatTemplate(5L)).thenReturn(Optional.of(seatTemplate()));
+        when(showtimeMapper.toSeatResponse(any(ShowtimeSeat.class))).thenReturn(mapped);
+        when(redisTemplate.getExpire(anyString())).thenReturn(-2L);
+
+        ShowtimeSeatResponse result = showtimeService.getSeatById(10L);
+
+        assertEquals("available", result.getStatus());
+        assertEquals(null, result.getHeldByUserId());
     }
 
     @Test
