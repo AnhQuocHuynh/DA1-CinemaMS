@@ -506,6 +506,7 @@ services:
       - KeycloakAdmin__ClientSecret=${KC_ADMIN_CLIENT_SECRET}
       - App__BaseUrl=${FRONTEND_URL:-http://localhost:5173}
       - Observability__OtlpEndpoint=${OTLP_ENDPOINT:-http://otel-collector:4317}
+      - InternalApi__Token=${INTERNAL_API_TOKEN:-local-dev-internal-token}
     ports:
       - "${PAYMENT_SERVICE_PORT:-5003}:80"
     depends_on:
