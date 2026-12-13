@@ -32,6 +32,7 @@ export const Booking: React.FC = () => {
     holdSelectedSeats,
     isHolding,
     holdError,
+    isRealtimeConnected,
   } = useSeatSelection(showtimeId);
 
   const {
@@ -207,26 +208,18 @@ export const Booking: React.FC = () => {
     return () => document.removeEventListener('click', handleClick, true);
   }, [hasHold]);
 
-  // ── Tab-close / hard-refresh guard (sendBeacon) ───────────────────
+  // ── Tab-close / hard-refresh guard ──────────────────────────────────
   useEffect(() => {
     if (!hasHold || selectedSeats.length === 0) return;
 
     const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (isNavigatingAwayRef.current) return;
       event.preventDefault();
-      const seatIds = selectedSeats.map((s) => s.numericId);
-      const apiBase = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api';
-      const url = `${apiBase}/v1/showtimes/${showtimeId}/hold`;
-      const token = localStorage.getItem('authToken');
-      const payload = new Blob(
-        [JSON.stringify({ seatIds, _token: token })],
-        { type: 'application/json' }
-      );
-      navigator.sendBeacon(url, payload);
     };
 
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, [hasHold, selectedSeats, showtimeId]);
+  }, [hasHold, selectedSeats.length]);
 
   const handleLeaveConfirm = useCallback(async () => {
     setIsReleasing(true);
@@ -360,7 +353,15 @@ export const Booking: React.FC = () => {
             </div>
           )}
 
-          <SeatLegend />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <SeatLegend />
+            {isRealtimeConnected && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                {t('booking.realtimeLive', 'Live updates')}
+              </span>
+            )}
+          </div>
         </div>
 
         {/* Sidebar */}

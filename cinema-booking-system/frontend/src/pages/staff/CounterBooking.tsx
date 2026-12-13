@@ -11,12 +11,19 @@ import { ShowtimeResponse } from '../../types/showtime';
 import { BackendVoucher, Seat, SeatMap, TicketDetails } from '../../types/booking';
 import { StaffCounterBookingResult } from '../../types/staff';
 import { formatVND, parseVND } from '../../utils/formatters';
+import { applyRealtimeSeatPatch, reconcileFetchedSeatMap } from '../../utils/realtimeSeatPatch';
+import { notificationHubService } from '../../services/notificationHubService';
+import { useAuthStore } from '../../store/authStore';
+import { useNotificationStore } from '../../store/notificationStore';
+import { ShowtimeSeatsUpdatedPayload } from '../../types/notification';
 import { useToast } from '../../contexts/ToastContext';
 import { useTranslation } from 'react-i18next';
 
 export const CounterBooking: React.FC = () => {
   const { t } = useTranslation();
   const { addToast } = useToast();
+  const isSignalRConnected = useNotificationStore((s) => s.isConnected);
+  const currentUserId = useAuthStore((s) => s.user?.id);
   const [movies, setMovies] = useState<MovieResponse[]>([]);
   const [showtimes, setShowtimes] = useState<ShowtimeResponse[]>([]);
   const [selectedMovieId, setSelectedMovieId] = useState<string>('');
@@ -73,37 +80,27 @@ export const CounterBooking: React.FC = () => {
       try {
         const map = await bookingService.getSeatMap(targetShowtimeId);
         const currentSelected = selectedSeatsRef.current;
-        const heldByMe = new Set(currentSelected.map((s) => s.numericId));
+        const reconciled = reconcileFetchedSeatMap(
+          map,
+          currentSelected,
+          currentUserId,
+          currentSelected.length > 0
+        );
 
-        if (heldByMe.size > 0) {
-          const seatStatusById = new Map<number, Seat['status']>();
-          for (const row of map.rows) {
-            for (const seat of row.seats) {
-              seatStatusById.set(seat.numericId, seat.status);
-              if (heldByMe.has(seat.numericId) && seat.status === 'holding') {
-                seat.status = 'available';
-              }
-            }
-          }
-
-          const lostSeats = currentSelected.filter((s) => {
-            const latest = seatStatusById.get(s.numericId);
-            return latest === undefined || latest === 'sold';
-          });
-          if (lostSeats.length > 0) {
-            const lostIds = new Set(lostSeats.map((s) => s.numericId));
-            setSelectedSeats((prev) => prev.filter((s) => !lostIds.has(s.numericId)));
-            addToast(
-              t('staffCounterBooking.seatsNoLongerAvailable', {
-                seats: lostSeats.map((s) => s.label).join(', '),
-                defaultValue: 'Seats {{seats}} are no longer available and were deselected.',
-              }),
-              'error'
-            );
-          }
+        const deselected = [...reconciled.lostSeats, ...reconciled.expiredSeats];
+        if (deselected.length > 0) {
+          const lostIds = new Set(deselected.map((s) => s.numericId));
+          setSelectedSeats((prev) => prev.filter((s) => !lostIds.has(s.numericId)));
+          addToast(
+            t('staffCounterBooking.seatsNoLongerAvailable', {
+              seats: deselected.map((s) => s.label).join(', '),
+              defaultValue: 'Seats {{seats}} are no longer available and were deselected.',
+            }),
+            'error'
+          );
         }
 
-        setSeatMap(map);
+        setSeatMap(reconciled.nextSeatMap);
         setLastSyncedAt(new Date());
       } catch {
         if (!silent) {
@@ -111,16 +108,66 @@ export const CounterBooking: React.FC = () => {
         }
       }
     },
-    [addToast, t]
+    [addToast, currentUserId, t]
   );
 
   useEffect(() => {
     if (loadedShowtimeId === null) return;
+
+    void notificationHubService.subscribeShowtime(loadedShowtimeId);
+
+    const handleSeatStatusChanged = (e: Event) => {
+      const detail = (e as CustomEvent<ShowtimeSeatsUpdatedPayload>).detail;
+      if (!detail || Number(detail.showtimeId) !== loadedShowtimeId) return;
+
+      const currentSelected = selectedSeatsRef.current;
+      let removedSeats: Seat[] = [];
+      let expiredSeats: Seat[] = [];
+
+      setSeatMap((prev) => {
+        if (!prev) return prev;
+        const result = applyRealtimeSeatPatch(prev, currentSelected, detail, currentUserId);
+        removedSeats = result.lostSeats;
+        expiredSeats = result.expiredSeats;
+        return result.nextSeatMap;
+      });
+      setLastSyncedAt(new Date());
+
+      const deselected = [...removedSeats, ...expiredSeats];
+      if (deselected.length > 0) {
+        const deselectedIds = new Set(deselected.map((s) => s.numericId));
+        setSelectedSeats((prev) => prev.filter((s) => !deselectedIds.has(s.numericId)));
+        addToast(
+          t('staffCounterBooking.seatsNoLongerAvailable', {
+            seats: deselected.map((s) => s.label).join(', '),
+            defaultValue: 'Seats {{seats}} are no longer available and were deselected.',
+          }),
+          'error'
+        );
+      }
+    };
+
+    const handleReconnected = () => {
+      void refreshSeatMap(loadedShowtimeId, true);
+    };
+
+    window.addEventListener('cinema-seat-status-changed', handleSeatStatusChanged);
+    window.addEventListener('cinema-signalr-reconnected', handleReconnected);
+
+    return () => {
+      window.removeEventListener('cinema-seat-status-changed', handleSeatStatusChanged);
+      window.removeEventListener('cinema-signalr-reconnected', handleReconnected);
+      void notificationHubService.unsubscribeShowtime(loadedShowtimeId);
+    };
+  }, [loadedShowtimeId, currentUserId, addToast, refreshSeatMap, t]);
+
+  useEffect(() => {
+    if (loadedShowtimeId === null || isSignalRConnected) return;
     const intervalId = setInterval(() => {
       refreshSeatMap(loadedShowtimeId, true);
-    }, 5000);
+    }, 30000);
     return () => clearInterval(intervalId);
-  }, [loadedShowtimeId, refreshSeatMap]);
+  }, [loadedShowtimeId, isSignalRConnected, refreshSeatMap]);
 
   useEffect(() => {
     return () => {
@@ -488,7 +535,9 @@ export const CounterBooking: React.FC = () => {
                         title={lastSyncedAt ? lastSyncedAt.toLocaleTimeString() : undefined}
                       >
                         <span className="h-1.5 w-1.5 rounded-full bg-success animate-pulse" />
-                        {t('staffCounterBooking.liveSync', 'Live sync (5s)')}
+                        {isSignalRConnected
+                          ? t('staffCounterBooking.liveRealtime', 'Live')
+                          : t('staffCounterBooking.liveSyncFallback', 'Syncing (30s)')}
                       </span>
                     )}
                   </div>
