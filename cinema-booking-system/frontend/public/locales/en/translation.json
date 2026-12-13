@@ -851,7 +851,8 @@
   "movieSearch": {
     "back": "Back",
     "title": "Search Results",
-    "showingResults": "Showing {{count}} results for <1>\"{{query}}\"</1>",
+    "showingResults": "Showing {{count}} results for <highlight>\"{{query}}\"</highlight>",
+    "showingAllResults": "Showing {{count}} results for <highlight>{{catalogs}}</highlight>",
     "allCatalogs": "all catalogs",
     "noMatches": "No exact matches found",
     "tryAnother": "Try another keyword like genre, theater, or name.",

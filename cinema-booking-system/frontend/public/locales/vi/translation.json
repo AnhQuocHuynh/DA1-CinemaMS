@@ -851,7 +851,8 @@
   "movieSearch": {
     "back": "Quay lại",
     "title": "Kết quả tìm kiếm",
-    "showingResults": "Hiển thị {{count}} kết quả cho <1>\"{{query}}\"</1>",
+    "showingResults": "Hiển thị {{count}} kết quả cho <highlight>\"{{query}}\"</highlight>",
+    "showingAllResults": "Hiển thị {{count}} kết quả cho <highlight>{{catalogs}}</highlight>",
     "allCatalogs": "tất cả danh mục",
     "noMatches": "Không tìm thấy kết quả chính xác",
     "tryAnother": "Thử một từ khóa khác như thể loại, rạp, hoặc tên.",
