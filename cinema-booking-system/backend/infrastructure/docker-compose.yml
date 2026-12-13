@@ -270,6 +270,7 @@ services:
       CATALOG_SERVICE_URL: http://catalog-service:8081
       FACILITY_SERVICE_URL: http://facility-service:80
       RENTAL_SERVICE_URL: http://rental-service:8086
+      NOTIFICATION_SERVICE_URL: http://notification-service:80
       INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-local-dev-internal-token}
       CINEMA_SECURITY_JWT_ENABLED: ${CINEMA_SECURITY_JWT_ENABLED:-false}
       KEYCLOAK_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-}
@@ -563,6 +564,7 @@ services:
       - Smtp__Password=${SMTP_PASS}
       - Smtp__FromName=Cinema Booking System
       - Smtp__FromAddress=${SMTP_USER:-noreply@cinema.com}
+      - InternalApi__Token=${INTERNAL_API_TOKEN:-local-dev-internal-token}
     ports:
       - "${NOTIFICATION_SERVICE_PORT:-5004}:80"
     depends_on:
