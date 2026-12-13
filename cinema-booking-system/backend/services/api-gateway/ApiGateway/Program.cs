@@ -98,14 +98,14 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             },
             OnTokenValidated = context =>
             {
-                var logger = context.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("JwtDebug");
-                var allClaims = context.Principal?.Claims.Select(c => $"{c.Type}={c.Value[..Math.Min(c.Value.Length, 80)]}").ToList();
-                logger.LogWarning("[JWT DEBUG] All claims: {Claims}", string.Join(" | ", allClaims ?? new List<string>()));
-                
+                // var logger = context.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("JwtDebug");
+                // var allClaims = context.Principal?.Claims.Select(c => $"{c.Type}={c.Value[..Math.Min(c.Value.Length, 80)]}").ToList();
+                // logger.LogWarning("[JWT DEBUG] All claims: {Claims}", string.Join(" | ", allClaims ?? new List<string>()));
+
                 var realmAccess = context.Principal?.FindFirst("realm_access");
-                logger.LogWarning("[JWT DEBUG] realm_access claim found: {Found}, value: {Value}", 
-                    realmAccess != null, realmAccess?.Value?[..Math.Min(realmAccess?.Value?.Length ?? 0, 200)]);
-                
+                // logger.LogWarning("[JWT DEBUG] realm_access claim found: {Found}, value: {Value}",
+                //     realmAccess != null, realmAccess?.Value?[..Math.Min(realmAccess?.Value?.Length ?? 0, 200)]);
+
                 if (realmAccess != null)
                 {
                     var parsed = JsonDocument.Parse(realmAccess.Value);
@@ -115,18 +115,18 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                         foreach (var role in roles.EnumerateArray())
                         {
                             var roleStr = role.GetString()?.ToUpperInvariant();
-                            logger.LogWarning("[JWT DEBUG] Adding role claim: {Role}", roleStr);
+                            // logger.LogWarning("[JWT DEBUG] Adding role claim: {Role}", roleStr);
                             if (!string.IsNullOrEmpty(roleStr))
                                 identity?.AddClaim(new Claim(ClaimTypes.Role, roleStr));
                         }
                     }
                 }
-                else
-                {
-                    logger.LogWarning("[JWT DEBUG] No realm_access claim found! Checking for individual role claims...");
-                    var roleClaims = context.Principal?.Claims.Where(c => c.Type.Contains("role", StringComparison.OrdinalIgnoreCase)).ToList();
-                    logger.LogWarning("[JWT DEBUG] Role-related claims: {RoleClaims}", string.Join(" | ", roleClaims?.Select(c => $"{c.Type}={c.Value}") ?? Array.Empty<string>()));
-                }
+                // else
+                // {
+                //     logger.LogWarning("[JWT DEBUG] No realm_access claim found! Checking for individual role claims...");
+                //     var roleClaims = context.Principal?.Claims.Where(c => c.Type.Contains("role", StringComparison.OrdinalIgnoreCase)).ToList();
+                //     logger.LogWarning("[JWT DEBUG] Role-related claims: {RoleClaims}", string.Join(" | ", roleClaims?.Select(c => $"{c.Type}={c.Value}") ?? Array.Empty<string>()));
+                // }
                 return Task.CompletedTask;
             }
         };
