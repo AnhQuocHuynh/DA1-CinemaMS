@@ -43,6 +43,18 @@ public class OrderCancelledEventConsumer : RabbitMqConsumerBase<EventEnvelope<Or
 
         var payload = message.Payload;
         var trimmedReason = payload.Reason?.Trim();
+        var broadcaster = scope.ServiceProvider.GetService<IDashboardBroadcaster>();
+        if (broadcaster != null)
+        {
+            await broadcaster.BroadcastBookingUpdateAsync(new
+            {
+                type = "OrderCancelled",
+                orderId = payload.OrderId,
+                userId = payload.UserId,
+                reason = trimmedReason
+            });
+        }
+
         var isRefundedCompensation = IsRefundedCompensationReason(trimmedReason);
 
         string title;

@@ -59,6 +59,7 @@ public static class DependencyInjection
         services.AddHostedService<UserProfileUpdatedEventConsumer>();
         services.AddHostedService<PasswordResetEventConsumer>();
         services.AddHostedService<OrderPaidEventConsumer>();
+        services.AddHostedService<OrderCreatedEventConsumer>();
         services.AddHostedService<OrderRefundedEventConsumer>();
         services.AddHostedService<PaymentFailedEventConsumer>();
         services.AddHostedService<OrderCancelledEventConsumer>();

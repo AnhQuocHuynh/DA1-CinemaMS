@@ -26,6 +26,7 @@ builder.Services.AddInfrastructure(builder.Configuration);
 
 builder.Services.AddSignalR();
 builder.Services.AddSingleton<IDashboardBroadcaster, DashboardBroadcaster>();
+builder.Services.AddSingleton<ISeatStatusBroadcaster, SeatStatusBroadcaster>();
 builder.Services.AddTransient<IPushNotificationSender, SignalRPushSender>();
 builder.Services.AddControllers();
 builder.Services.AddHealthChecks();
@@ -121,6 +122,7 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI(c => c.SwaggerEndpoint("/swagger/v1/swagger.json", "Notification Service v1"));
 }
 
+app.UseInternalApiSecurity();
 app.UseAuthentication();
 app.UseAuthorization();
 
