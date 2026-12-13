@@ -23,7 +23,13 @@ export interface PushNotificationPayload {
     finalAmount?: number;
     ticketCount?: number;
     failureReason?: string;
-    actionType?: 'ORDER_CONFIRMED' | 'ORDER_CANCELLED' | 'PAYMENT_FAILED' | 'ORDER_REFUNDED';
+    reasonCode?: string;
+    actionType?:
+      | 'ORDER_CONFIRMED'
+      | 'ORDER_CANCELLED'
+      | 'PAYMENT_FAILED'
+      | 'ORDER_REFUNDED'
+      | 'ORDER_REFUNDED_SEATS_UNAVAILABLE';
     actionUrl?: string;
     [key: string]: unknown;
   };

@@ -9,6 +9,7 @@ import { useAuthStore } from '../../store/authStore';
 import { bookingService } from '../../services/bookingService';
 import { paymentService } from '../../services/paymentService';
 import { formatVND, formatShowtime } from '../../utils/formatters';
+import { formatNotificationBody } from '../../utils/notificationFormat';
 import { PushNotificationPayload } from '../../types/notification';
 
 type PaymentMethod = 'STRIPE' | 'PAYPAL';
@@ -102,7 +103,12 @@ export const Checkout: React.FC = () => {
         navigate(`/user/checkout-success?orderId=${orderId || pendingOrder?.id}`, { replace: true });
       } else if (actionType === 'PAYMENT_FAILED' || payload.type === 'PAYMENT_FAILED') {
         setIsProcessing(false);
-        setPayError(payload.body || (payload.metadata?.failureReason as string) || 'Payment failed. Please try another method.');
+        const rawError = payload.body || (payload.metadata?.failureReason as string) || '';
+        setPayError(
+          rawError
+            ? formatNotificationBody(rawError, t, payload.metadata, payload.type)
+            : t('notifications.reasons.genericPaymentFailed', 'Payment failed. Please try another method.')
+        );
       } else if (actionType === 'ORDER_CANCELLED' || payload.type === 'BOOKING_CANCELLED') {
         setIsProcessing(false);
         clearSelection();

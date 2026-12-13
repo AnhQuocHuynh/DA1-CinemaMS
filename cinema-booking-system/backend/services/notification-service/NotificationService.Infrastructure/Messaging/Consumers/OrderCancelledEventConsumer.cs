@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using MediatR;
@@ -14,6 +16,11 @@ namespace NotificationService.Infrastructure.Messaging.Consumers;
 public class OrderCancelledEventConsumer : RabbitMqConsumerBase<EventEnvelope<OrderCancelledPayload>>
 {
     internal const string SeatsUnavailableAfterPaymentReason = "SEATS_UNAVAILABLE_AFTER_PAYMENT";
+    internal const string ShowtimeEndedAfterPaymentReason = "SHOWTIME_ENDED_AFTER_PAYMENT";
+    internal const string ShowtimeCancelledAfterPaymentReason = "SHOWTIME_CANCELLED_AFTER_PAYMENT";
+    internal const string PendingOrderTimeoutReason = "PENDING_ORDER_TIMEOUT";
+    internal const string PendingTimeoutReason = "PENDING_TIMEOUT";
+    internal const string SeatsChangedReason = "SEATS_CHANGED";
 
     private readonly IServiceScopeFactory _scopeFactory;
 
@@ -35,7 +42,8 @@ public class OrderCancelledEventConsumer : RabbitMqConsumerBase<EventEnvelope<Or
         var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
 
         var payload = message.Payload;
-        var isRefundedCompensation = payload.Reason == SeatsUnavailableAfterPaymentReason;
+        var trimmedReason = payload.Reason?.Trim();
+        var isRefundedCompensation = IsRefundedCompensationReason(trimmedReason);
 
         string title;
         string body;
@@ -43,17 +51,27 @@ public class OrderCancelledEventConsumer : RabbitMqConsumerBase<EventEnvelope<Or
         if (isRefundedCompensation)
         {
             title = $"Payment Refunded for Order #{payload.OrderId}";
-            body = "Your payment was received, but the seats were taken after your hold timed out. " +
-                   "A full refund is being returned to your original payment method.";
+            body = FormatRefundCompensationReason(trimmedReason);
             actionUrl = $"/user/booking-failed?reason=cancelled&orderId={payload.OrderId}";
         }
         else
         {
             title = $"Reservation Cancelled for Order #{payload.OrderId}";
-            body = !string.IsNullOrWhiteSpace(payload.Reason)
-                ? payload.Reason
-                : "Your seat reservation session has expired. The held seats have been released.";
+            body = FormatCancellationReason(trimmedReason);
             actionUrl = "/user/booking-failed?reason=timeout";
+        }
+
+        var metadata = new Dictionary<string, object>
+        {
+            { "orderId", payload.OrderId },
+            { "failureReason", body },
+            { "actionType", isRefundedCompensation ? "ORDER_REFUNDED_SEATS_UNAVAILABLE" : "ORDER_CANCELLED" },
+            { "actionUrl", actionUrl }
+        };
+
+        if (!string.IsNullOrWhiteSpace(trimmedReason))
+        {
+            metadata["reasonCode"] = trimmedReason;
         }
 
         var pushCommand = new SendNotificationCommand(
@@ -62,15 +80,96 @@ public class OrderCancelledEventConsumer : RabbitMqConsumerBase<EventEnvelope<Or
             NotificationChannel.PUSH,
             title,
             body,
-            new Dictionary<string, object>
-            {
-                { "orderId", payload.OrderId },
-                { "failureReason", body },
-                { "actionType", isRefundedCompensation ? "ORDER_REFUNDED_SEATS_UNAVAILABLE" : "ORDER_CANCELLED" },
-                { "actionUrl", actionUrl }
-            }
+            metadata
         );
 
         await mediator.Send(pushCommand, cancellationToken);
+    }
+
+    private static bool IsRefundedCompensationReason(string? reason)
+    {
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            return false;
+        }
+
+        return string.Equals(reason, SeatsUnavailableAfterPaymentReason, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(reason, ShowtimeEndedAfterPaymentReason, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(reason, ShowtimeCancelledAfterPaymentReason, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string FormatRefundCompensationReason(string? reason)
+    {
+        if (string.Equals(reason, ShowtimeEndedAfterPaymentReason, StringComparison.OrdinalIgnoreCase))
+        {
+            return "Your payment was received after the showtime had already ended. " +
+                   "A full refund is being returned to your original payment method.";
+        }
+
+        if (string.Equals(reason, ShowtimeCancelledAfterPaymentReason, StringComparison.OrdinalIgnoreCase))
+        {
+            return "Your payment was received, but this showtime was cancelled. " +
+                   "A full refund is being returned to your original payment method.";
+        }
+
+        return "Your payment was received, but the seats were taken after your hold timed out. " +
+               "A full refund is being returned to your original payment method.";
+    }
+
+    private static string FormatCancellationReason(string? reason)
+    {
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            return "Your seat reservation session has expired. The held seats have been released.";
+        }
+
+        var trimmed = reason.Trim();
+
+        if (string.Equals(trimmed, PendingOrderTimeoutReason, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(trimmed, PendingTimeoutReason, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(trimmed, "Pending payment timed out (35 minutes)", StringComparison.OrdinalIgnoreCase))
+        {
+            return "We didn't receive payment in time, so your reservation expired and the held seats were released.";
+        }
+
+        if (string.Equals(trimmed, "Payment initiation timed out (10 minutes)", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Payment wasn't started within 10 minutes, so your reservation expired and the held seats were released.";
+        }
+
+        if (string.Equals(trimmed, SeatsChangedReason, StringComparison.OrdinalIgnoreCase))
+        {
+            return "This reservation was cancelled because you selected different seats.";
+        }
+
+        if (string.Equals(trimmed, "ORDER_CANCELLED", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(trimmed, "BOOKING_CANCELLED", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(trimmed, "PAYMENT_EXPIRED", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(trimmed, "EXPIRED", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Your seat reservation expired before payment was completed, and the held seats have been released.";
+        }
+
+        if (IsMachineCode(trimmed))
+        {
+            return "Your seat reservation was cancelled and any held seats have been released.";
+        }
+
+        return trimmed;
+    }
+
+    private static bool IsMachineCode(string value)
+    {
+        if (value.Any(char.IsWhiteSpace))
+        {
+            return false;
+        }
+
+        if (value.Contains('_'))
+        {
+            return true;
+        }
+
+        return value.Length >= 3 && value.All(c => (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9'));
     }
 }

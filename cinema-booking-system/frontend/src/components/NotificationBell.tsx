@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { useNotificationStore } from '../store/notificationStore';
 import { useAuthStore } from '../store/authStore';
 import { NotificationItem } from '../types/notification';
+import { formatNotificationBody, formatNotificationTitle } from '../utils/notificationFormat';
 
 export const NotificationBell: React.FC = () => {
   const { t } = useTranslation();
@@ -159,14 +160,14 @@ export const NotificationBell: React.FC = () => {
                           item.isRead ? 'text-on-surface-variant' : 'text-on-surface'
                         }`}
                       >
-                        {item.title}
+                        {formatNotificationTitle(item.title, t)}
                       </p>
                       <span className="text-[10px] text-on-surface-variant/70 whitespace-nowrap">
                         {formatTimestamp(item.createdAt)}
                       </span>
                     </div>
                     <p className="text-[11px] text-on-surface-variant line-clamp-2 leading-relaxed">
-                      {item.body}
+                      {formatNotificationBody(item.body, t, item.metadata, item.type)}
                     </p>
                   </div>
                   {!item.isRead && (

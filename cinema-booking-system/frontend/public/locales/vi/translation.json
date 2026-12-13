@@ -631,7 +631,7 @@
     "themeDesc": "Chọn chế độ sáng, tối hoặc theo hệ thống."
   },
   "staffDashboard": {
-    "title": "Bảng điều khiển nhân viên 👔",
+    "title": "Bảng điều khiển nhân viên",
     "subtitle": "Quản lý vé hôm nay và dịch vụ khách hàng",
     "newBooking": "Đặt vé mới",
     "scanTickets": "Quét vé",
@@ -1257,7 +1257,29 @@
     "orderRefunded": "Hoàn tiền đơn hàng",
     "viewTickets": "Xem vé",
     "retry": "Thử lại",
-    "viewDetails": "Xem chi tiết"
+    "viewDetails": "Xem chi tiết",
+    "titles": {
+      "reservationCancelledForOrder": "Đã hủy giữ ghế cho đơn #{{orderId}}",
+      "paymentRefundedForOrder": "Đã hoàn tiền cho đơn #{{orderId}}",
+      "paymentFailedForOrder": "Thanh toán thất bại cho đơn #{{orderId}}",
+      "orderRefundedTitle": "Đơn #{{orderId}} đã được hoàn tiền"
+    },
+    "reasons": {
+      "pendingOrderTimeout": "Bạn chưa hoàn tất thanh toán đúng hạn nên phiên giữ ghế đã hết hạn và ghế đã được mở lại.",
+      "paymentInitiationTimeout": "Bạn chưa bắt đầu thanh toán trong vòng 10 phút nên phiên giữ ghế đã hết hạn và ghế đã được mở lại.",
+      "sessionExpired": "Phiên giữ ghế của bạn đã hết hạn. Các ghế đang giữ đã được mở lại.",
+      "seatsChanged": "Đơn giữ ghế này đã được hủy vì bạn đã chọn ghế khác.",
+      "seatsUnavailableAfterPayment": "Chúng tôi đã nhận được thanh toán nhưng ghế đã được đặt sau khi hết thời gian giữ. Khoản tiền sẽ được hoàn đầy đủ về phương thức thanh toán ban đầu của bạn.",
+      "showtimeEndedAfterPayment": "Thanh toán được ghi nhận sau khi suất chiếu đã kết thúc. Khoản tiền sẽ được hoàn đầy đủ về phương thức thanh toán ban đầu của bạn.",
+      "showtimeCancelledAfterPayment": "Chúng tôi đã nhận được thanh toán nhưng suất chiếu này đã bị hủy. Khoản tiền sẽ được hoàn đầy đủ về phương thức thanh toán ban đầu của bạn.",
+      "genericCancelled": "Đơn giữ ghế của bạn đã bị hủy và các ghế đang giữ đã được mở lại.",
+      "insufficientFunds": "Thẻ của bạn không đủ số dư. Vui lòng thử phương thức thanh toán khác.",
+      "cardDeclined": "Thẻ của bạn bị ngân hàng từ chối. Vui lòng thử thẻ hoặc phương thức thanh toán khác.",
+      "expiredCard": "Thẻ của bạn đã hết hạn. Vui lòng sử dụng thẻ hoặc phương thức thanh toán khác.",
+      "incorrectCvc": "Mã bảo mật thẻ (CVC) không chính xác. Vui lòng kiểm tra lại thông tin thẻ.",
+      "processingError": "Đã xảy ra lỗi tạm thời khi xử lý thanh toán. Vui lòng thử lại.",
+      "genericPaymentFailed": "Không thể xử lý thanh toán. Vui lòng thử lại hoặc chọn phương thức thanh toán khác."
+    }
   },
   "roomRental": {
     "successToast": "Yêu cầu thuê phòng đã được gửi thành công! Nhân viên của chúng tôi sẽ xem xét yêu cầu trong thời gian sớm nhất.",
