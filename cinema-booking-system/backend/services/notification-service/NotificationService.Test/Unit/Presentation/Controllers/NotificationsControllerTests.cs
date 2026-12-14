@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Security.Claims;
 using System.Threading;
 using System.Threading.Tasks;
 using FluentAssertions;
@@ -131,5 +132,86 @@ public class NotificationsControllerTests
         _mediatorMock.Verify(m => m.Send(
             It.Is<MarkAllNotificationsAsReadCommand>(c => c.UserId == 42),
             It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task GetNotificationById_ShouldReturnOk_WhenNotificationBelongsToUser()
+    {
+        // Arrange
+        var httpContext = new DefaultHttpContext();
+        httpContext.Request.Headers["X-User-Id"] = "42";
+        _controller.ControllerContext = new ControllerContext { HttpContext = httpContext };
+
+        var dto = new NotificationDto { Id = "notif-1", UserId = 42, Title = "My Notif" };
+        _mediatorMock.Setup(m => m.Send(It.Is<GetNotificationByIdQuery>(q => q.Id == "notif-1"), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(dto);
+
+        // Act
+        var result = await _controller.GetNotificationById("notif-1");
+
+        // Assert
+        var okResult = result.Should().BeOfType<OkObjectResult>().Subject;
+        okResult.Value.Should().BeSameAs(dto);
+    }
+
+    [Fact]
+    public async Task GetNotificationById_ShouldReturnForbid_WhenNotificationBelongsToAnotherUser()
+    {
+        // Arrange
+        var httpContext = new DefaultHttpContext();
+        httpContext.Request.Headers["X-User-Id"] = "42";
+        _controller.ControllerContext = new ControllerContext { HttpContext = httpContext };
+
+        var dto = new NotificationDto { Id = "notif-2", UserId = 99, Title = "Other User Notif" };
+        _mediatorMock.Setup(m => m.Send(It.Is<GetNotificationByIdQuery>(q => q.Id == "notif-2"), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(dto);
+
+        // Act
+        var result = await _controller.GetNotificationById("notif-2");
+
+        // Assert
+        result.Should().BeOfType<ForbidResult>();
+    }
+
+    [Fact]
+    public async Task GetNotificationById_ShouldReturnOk_WhenUserIsAdmin()
+    {
+        // Arrange
+        var httpContext = new DefaultHttpContext
+        {
+            User = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim(ClaimTypes.Role, "ADMIN") }, "Test"))
+        };
+        _controller.ControllerContext = new ControllerContext { HttpContext = httpContext };
+
+        var dto = new NotificationDto { Id = "notif-3", UserId = 99, Title = "Other User Notif" };
+        _mediatorMock.Setup(m => m.Send(It.Is<GetNotificationByIdQuery>(q => q.Id == "notif-3"), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(dto);
+
+        // Act
+        var result = await _controller.GetNotificationById("notif-3");
+
+        // Assert
+        var okResult = result.Should().BeOfType<OkObjectResult>().Subject;
+        okResult.Value.Should().BeSameAs(dto);
+    }
+
+    [Fact]
+    public async Task GetNotificationById_ShouldReturnUnauthorized_WhenUserIdIsMissingAndNotAdmin()
+    {
+        // Arrange
+        _controller.ControllerContext = new ControllerContext
+        {
+            HttpContext = new DefaultHttpContext()
+        };
+
+        var dto = new NotificationDto { Id = "notif-4", UserId = 42, Title = "My Notif" };
+        _mediatorMock.Setup(m => m.Send(It.Is<GetNotificationByIdQuery>(q => q.Id == "notif-4"), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(dto);
+
+        // Act
+        var result = await _controller.GetNotificationById("notif-4");
+
+        // Assert
+        result.Should().BeOfType<UnauthorizedResult>();
     }
 }

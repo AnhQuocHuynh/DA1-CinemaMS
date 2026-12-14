@@ -1,8 +1,4 @@
 using CinemaBooking.Shared.Hosting.Extensions;
-using OpenTelemetry.Resources;
-using OpenTelemetry.Trace;
-using OpenTelemetry.Metrics;
-using OpenTelemetry.Logs;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -10,10 +6,6 @@ using NotificationService.Application;
 using NotificationService.Application.Contracts;
 using NotificationService.Infrastructure;
 using NotificationService.Presentation.Hubs;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.IdentityModel.Tokens;
-using System.Security.Claims;
-using System.Text.Json;
 using System.Threading.Tasks;
 using NotificationService.Presentation.Middleware;
 using Microsoft.OpenApi.Models;
@@ -54,62 +46,22 @@ builder.Services.AddSwaggerGen(options =>
 // OpenTelemetry Observability
 builder.AddCinemaObservability();
 
-// SignalR JWT Authentication
-builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-    .AddJwtBearer(options =>
+// SignalR + JWT Authentication via Shared.Hosting
+builder.Services.AddCinemaAuthentication(builder.Configuration, options =>
+{
+    options.Events.OnMessageReceived = context =>
     {
-        options.Authority = builder.Configuration["Jwt:Authority"];
-        options.Audience = builder.Configuration["Jwt:Audience"];
-        options.RequireHttpsMetadata = builder.Configuration.GetValue<bool>("Jwt:RequireHttpsMetadata");
-        
-        options.TokenValidationParameters = new TokenValidationParameters
+        var accessToken = context.Request.Query["access_token"];
+        var path = context.HttpContext.Request.Path;
+
+        // If the request is for our hub and has a token in the query string, use it
+        if (!string.IsNullOrEmpty(accessToken) && path.StartsWithSegments("/hubs"))
         {
-            ValidateIssuerSigningKey = true,
-            ValidateIssuer = true,
-            ValidIssuer = builder.Configuration["Jwt:ValidIssuer"] ?? builder.Configuration["Jwt:Authority"],
-            ValidateAudience = true,
-            ValidateLifetime = true,
-            NameClaimType = "preferred_username",
-            RoleClaimType = ClaimTypes.Role
-        };
-        
-        options.Events = new JwtBearerEvents
-        {
-            OnMessageReceived = context =>
-            {
-                var accessToken = context.Request.Query["access_token"];
-                var path = context.HttpContext.Request.Path;
-                
-                // If the request is for our hub and has a token in the query string, use it
-                if (!string.IsNullOrEmpty(accessToken) && path.StartsWithSegments("/hubs"))
-                {
-                    context.Token = accessToken;
-                }
-                return Task.CompletedTask;
-            },
-            OnTokenValidated = context =>
-            {
-                var realmAccess = context.Principal?.FindFirst("realm_access");
-                if (realmAccess != null)
-                {
-                    var parsed = JsonDocument.Parse(realmAccess.Value);
-                    if (parsed.RootElement.TryGetProperty("roles", out var roles))
-                    {
-                        var identity = context.Principal?.Identity as ClaimsIdentity;
-                        foreach (var role in roles.EnumerateArray())
-                        {
-                            var roleStr = role.GetString()?.ToUpperInvariant();
-                            if (!string.IsNullOrEmpty(roleStr))
-                            {
-                                identity?.AddClaim(new Claim(ClaimTypes.Role, roleStr));
-                            }
-                        }
-                    }
-                }
-                return Task.CompletedTask;
-            }
-        };
-    });
+            context.Token = accessToken;
+        }
+        return Task.CompletedTask;
+    };
+});
 builder.Services.AddAuthorization();
 
 var app = builder.Build();
