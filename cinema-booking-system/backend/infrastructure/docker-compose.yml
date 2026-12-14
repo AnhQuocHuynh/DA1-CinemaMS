@@ -128,6 +128,7 @@ services:
       - UserProfileService__BaseUrl=http://identity-service:80
       - Redis__ConnectionString=${REDIS_CONNECTION_STRING}
       - Observability__OtlpEndpoint=${OTLP_ENDPOINT:-http://otel-collector:4317}
+      - ServiceUrls__ShowtimeService=http://showtime-service:8082
       - INTERNAL_API_TOKEN=${INTERNAL_API_TOKEN:-local-dev-internal-token}
     ports:
       - "${API_GATEWAY_PORT:-5000}:80"
@@ -163,6 +164,7 @@ services:
       - KeycloakAdmin__ClientId=${KC_ADMIN_CLIENT_ID:-cinema-admin}
       - KeycloakAdmin__ClientSecret=${KC_ADMIN_CLIENT_SECRET}
       - Observability__OtlpEndpoint=${OTLP_ENDPOINT:-http://otel-collector:4317}
+      - INTERNAL_API_TOKEN=${INTERNAL_API_TOKEN:-local-dev-internal-token}
     ports:
       - "${IDENTITY_SERVICE_PORT:-5001}:80"
     depends_on:
@@ -194,6 +196,7 @@ services:
       - KeycloakAdmin__ClientId=cinema-admin
       - KeycloakAdmin__ClientSecret=${KC_ADMIN_CLIENT_SECRET}
       - Observability__OtlpEndpoint=${OTLP_ENDPOINT:-http://otel-collector:4317}
+      - ServiceUrls__ShowtimeService=http://showtime-service:8082
       - INTERNAL_API_TOKEN=${INTERNAL_API_TOKEN:-local-dev-internal-token}
     ports:
       - "${FACILITY_SERVICE_PORT:-5002}:80"
@@ -507,7 +510,7 @@ services:
       - KeycloakAdmin__ClientSecret=${KC_ADMIN_CLIENT_SECRET}
       - App__BaseUrl=${FRONTEND_URL:-http://localhost:5173}
       - Observability__OtlpEndpoint=${OTLP_ENDPOINT:-http://otel-collector:4317}
-      - InternalApi__Token=${INTERNAL_API_TOKEN:-local-dev-internal-token}
+      - INTERNAL_API_TOKEN=${INTERNAL_API_TOKEN:-local-dev-internal-token}
     ports:
       - "${PAYMENT_SERVICE_PORT:-5003}:80"
     depends_on:
@@ -564,7 +567,7 @@ services:
       - Smtp__Password=${SMTP_PASS}
       - Smtp__FromName=Cinema Booking System
       - Smtp__FromAddress=${SMTP_USER:-noreply@cinema.com}
-      - InternalApi__Token=${INTERNAL_API_TOKEN:-local-dev-internal-token}
+      - INTERNAL_API_TOKEN=${INTERNAL_API_TOKEN:-local-dev-internal-token}
     ports:
       - "${NOTIFICATION_SERVICE_PORT:-5004}:80"
     depends_on:

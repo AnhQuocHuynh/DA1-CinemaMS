@@ -79,4 +79,13 @@ public class InternalUsersController : ControllerBase
         var users = await _mediator.Send(new GetUsersByIdsInternalQuery(ids));
         return Ok(ApiResponse<IReadOnlyList<UserSummaryDto>>.Ok(users));
     }
+
+    [HttpGet("count")]
+    [AllowAnonymous]
+    [ApiExplorerSettings(IgnoreApi = true)]
+    public async Task<IActionResult> GetUserCount()
+    {
+        var totalUsers = await _mediator.Send(new GetUserCountQuery());
+        return Ok(ApiResponse<object>.Ok(new { totalUsers }));
+    }
 }

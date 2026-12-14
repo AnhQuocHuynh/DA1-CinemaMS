@@ -259,5 +259,21 @@ public class InternalUsersControllerTests
         apiResponse.Success.Should().BeTrue();
         apiResponse.Data.Should().BeEmpty();
     }
+
+    // ─── GetUserCount ────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task GetUserCount_ReturnsOkWithTotalUsers()
+    {
+        _mediatorMock.Setup(m => m.Send(It.IsAny<GetUserCountQuery>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(42);
+
+        var result = await _controller.GetUserCount();
+
+        var okResult = result.Should().BeOfType<OkObjectResult>().Subject;
+        var apiResponse = okResult.Value.Should().BeOfType<ApiResponse<object>>().Subject;
+        apiResponse.Success.Should().BeTrue();
+        apiResponse.Data.Should().BeEquivalentTo(new { totalUsers = 42 });
+    }
 }
 
