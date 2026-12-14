@@ -133,7 +133,8 @@ public class ExecuteOrderRefundCommandHandlerTests
                 r.CorrelationId == payment.SagaId &&
                 r.PaymentId == payment.Id &&
                 r.Amount == 150000m &&
-                r.Reason == "Customer cancelled"),
+                r.Reason == "Customer cancelled" &&
+                r.RefundAlreadyRecorded),
             It.IsAny<CancellationToken>()), Times.Once);
         _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -187,5 +188,86 @@ public class ExecuteOrderRefundCommandHandlerTests
 
         Assert.Contains("Gateway refund failed", ex.Message);
         _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_AmountExceedingRemainingBalance_ShouldThrowBeforeCallingGateway()
+    {
+        // Arrange
+        var payment = new Payment(400, 42, 100000m, "VND", PaymentMethod.STRIPE);
+        payment.Complete("pi_stripe_400", "{}");
+        var first = payment.AddRefund(60000m, "Partial 1");
+        first.Approve();
+        first.Process();
+        payment.MarkAsRefunded();
+
+        _paymentRepoMock
+            .Setup(r => r.GetByOrderIdAsync(400, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(payment);
+
+        var command = new ExecuteOrderRefundCommand(400, 50000m, "Exceeds remaining 40k");
+
+        // Act & Assert
+        await Assert.ThrowsAsync<InvalidPaymentStateException>(() =>
+            _handler.Handle(command, CancellationToken.None));
+
+        _gatewayMock.Verify(g => g.RefundAsync(It.IsAny<string>(), It.IsAny<decimal>(), It.IsAny<string>()), Times.Never);
+        _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_PartialRefund_ShouldMarkPartiallyRefunded_AndSetRefundAlreadyRecorded()
+    {
+        // Arrange
+        var payment = new Payment(401, 42, 200000m, "VND", PaymentMethod.STRIPE);
+        payment.Complete("pi_stripe_401", "{}");
+
+        _paymentRepoMock
+            .Setup(r => r.GetByOrderIdAsync(401, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(payment);
+        _gatewayMock
+            .Setup(g => g.RefundAsync("pi_stripe_401", 100000m, "VND"))
+            .ReturnsAsync(new RefundResult(true, null));
+
+        // Act
+        var result = await _handler.Handle(new ExecuteOrderRefundCommand(401, 100000m, "50% window refund"), CancellationToken.None);
+
+        // Assert
+        Assert.Equal(PaymentStatus.PARTIALLY_REFUNDED, payment.Status);
+        Assert.Equal(RefundStatus.PROCESSED, result.Status);
+        Assert.Single(payment.Refunds);
+        _publishEndpointMock.Verify(p => p.Publish(
+            It.Is<RefundRequested>(r =>
+                r.CorrelationId == payment.SagaId &&
+                r.Amount == 100000m &&
+                r.RefundAlreadyRecorded),
+            It.IsAny<CancellationToken>()), Times.Once);
+        _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_WithPreExistingPendingRefund_ShouldSupersedePendingRefundAndProcessOrderRefund()
+    {
+        // Arrange
+        var payment = new Payment(402, 42, 200000m, "VND", PaymentMethod.STRIPE);
+        payment.Complete("pi_stripe_402", "{}");
+        var stalePending = payment.AddRefund(200000m, "Manual pending request");
+
+        _paymentRepoMock
+            .Setup(r => r.GetByOrderIdAsync(402, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(payment);
+        _gatewayMock
+            .Setup(g => g.RefundAsync("pi_stripe_402", 100000m, "VND"))
+            .ReturnsAsync(new RefundResult(true, null));
+
+        // Act
+        var result = await _handler.Handle(new ExecuteOrderRefundCommand(402, 100000m, "Authoritative 50% order refund"), CancellationToken.None);
+
+        // Assert
+        Assert.Equal(RefundStatus.REJECTED, stalePending.Status);
+        Assert.Equal(RefundStatus.PROCESSED, result.Status);
+        Assert.Equal(PaymentStatus.PARTIALLY_REFUNDED, payment.Status);
+        Assert.Equal(2, payment.Refunds.Count);
+        _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 }

@@ -99,4 +99,39 @@ public class RequestRefundCommandHandlerTests
         await Assert.ThrowsAsync<PaymentNotFoundException>(() =>
             _handler.Handle(command, CancellationToken.None));
     }
+
+    [Fact]
+    public async Task Handle_WhenPaymentIsNotCompleted_ShouldThrowInvalidPaymentStateException()
+    {
+        // Arrange
+        var payment = new Payment(104, 42, 150000m, "VND", PaymentMethod.STRIPE);
+        var command = new RequestRefundCommand(payment.Id, 150000m, "Not completed", RequesterUserId: 42, IsAdmin: false);
+        _paymentRepoMock
+            .Setup(r => r.GetByIdAsync(payment.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(payment);
+
+        // Act & Assert
+        await Assert.ThrowsAsync<InvalidPaymentStateException>(() =>
+            _handler.Handle(command, CancellationToken.None));
+        _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_WhenPendingRefundsExceedRemainingBalance_ShouldThrowInvalidPaymentStateException()
+    {
+        // Arrange
+        var payment = new Payment(105, 42, 150000m, "VND", PaymentMethod.STRIPE);
+        payment.Complete("pi_pending_1", "{}");
+        payment.AddRefund(100000m, "First pending request");
+
+        var command = new RequestRefundCommand(payment.Id, 60000m, "Over-request", RequesterUserId: 42, IsAdmin: false);
+        _paymentRepoMock
+            .Setup(r => r.GetByIdAsync(payment.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(payment);
+
+        // Act & Assert
+        await Assert.ThrowsAsync<InvalidPaymentStateException>(() =>
+            _handler.Handle(command, CancellationToken.None));
+        _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
 }

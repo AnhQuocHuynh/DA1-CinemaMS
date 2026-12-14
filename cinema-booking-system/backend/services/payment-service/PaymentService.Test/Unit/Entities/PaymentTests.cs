@@ -137,6 +137,90 @@ public class PaymentTests
         Assert.Throws<InvalidOperationException>(() => payment.AddRefund(200000m, "too much"));
     }
 
+    [Fact]
+    public void AddRefund_ShouldCountPendingRefunds_AndThrowWhenCombinedExceedsPaymentAmount()
+    {
+        // Arrange
+        var payment = new Payment(1, 42, 180000m, "VND", PaymentMethod.STRIPE);
+        payment.Complete("pi_test", null);
+        payment.AddRefund(100000m, "First pending refund");
+
+        // Act & Assert
+        Assert.Throws<InvalidOperationException>(() => payment.AddRefund(90000m, "Second pending refund exceeds remaining"));
+    }
+
+    [Fact]
+    public void AddRefund_ShouldIgnoreRejectedRefunds_WhenCalculatingRemainingAmount()
+    {
+        // Arrange
+        var payment = new Payment(1, 42, 180000m, "VND", PaymentMethod.STRIPE);
+        payment.Complete("pi_test", null);
+        var rejected = payment.AddRefund(180000m, "Initial rejected request");
+        rejected.Reject();
+
+        // Act
+        var retry = payment.AddRefund(180000m, "Retry after rejection");
+
+        // Assert
+        Assert.Equal(RefundStatus.PENDING, retry.Status);
+        Assert.Equal(180000m, payment.GetCommittedRefundAmount());
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-5000)]
+    public void AddRefund_ShouldThrow_WhenAmountIsZeroOrNegative(decimal invalidAmount)
+    {
+        // Arrange
+        var payment = new Payment(1, 42, 180000m, "VND", PaymentMethod.STRIPE);
+        payment.Complete("pi_test", null);
+
+        // Act & Assert
+        Assert.Throws<InvalidOperationException>(() => payment.AddRefund(invalidAmount, "invalid"));
+    }
+
+    [Fact]
+    public void ValidateApprovalCapacity_ShouldThrow_WhenOtherProcessedRefundsExceedLimit()
+    {
+        // Arrange
+        var payment = new Payment(1, 42, 180000m, "VND", PaymentMethod.STRIPE);
+        payment.Complete("pi_test", null);
+
+        var first = payment.AddRefund(100000m, "First");
+        first.Approve();
+        first.Process();
+        payment.MarkAsRefunded();
+
+        // A conflicting refund (e.g., race/stale pending refund for 100k while 100k is already processed)
+        var otherPayment = new Payment(2, 42, 180000m, "VND", PaymentMethod.STRIPE);
+        otherPayment.Complete("pi_other", null);
+        var conflictingRefund = otherPayment.AddRefund(100000m, "Exceeds 180k total");
+
+        // Act & Assert
+        Assert.Throws<InvalidOperationException>(() => payment.ValidateApprovalCapacity(conflictingRefund));
+    }
+
+    [Fact]
+    public void SupersedePendingRefunds_ShouldRejectPendingRefunds_AndPreserveProcessedRefunds()
+    {
+        // Arrange
+        var payment = new Payment(1, 42, 180000m, "VND", PaymentMethod.STRIPE);
+        payment.Complete("pi_test", null);
+        var processed = payment.AddRefund(90000m, "Processed partial");
+        processed.Approve();
+        processed.Process();
+        payment.MarkAsRefunded();
+        var pending = payment.AddRefund(90000m, "Stale pending");
+
+        // Act
+        payment.SupersedePendingRefunds();
+
+        // Assert
+        Assert.Equal(RefundStatus.PROCESSED, processed.Status);
+        Assert.Equal(RefundStatus.REJECTED, pending.Status);
+        Assert.Equal(90000m, payment.GetProcessedRefundAmount());
+    }
+
     // ── MarkAsRefunded ────────────────────────────────────────────────────────
 
     [Fact]

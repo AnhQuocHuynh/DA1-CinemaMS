@@ -6,8 +6,12 @@ using MassTransit.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 using PaymentService.Application.IntegrationEvents;
 using PaymentService.Application.Contracts;
+using PaymentService.Domain.Entities;
+using PaymentService.Domain.Enums;
+using PaymentService.Domain.Interfaces;
 using PaymentService.Infrastructure.Sagas;
 using Xunit;
 
@@ -373,6 +377,114 @@ public class PaymentStateMachineTests : IAsyncLifetime
         Assert.True(await _harness.Published.Any<EventEnvelope<PaymentRefunded>>(
             m => m.Context.Message.Payload.CorrelationId == correlationId &&
                  m.Context.Message.Payload.Reason == "Customer changed mind"));
+    }
+
+    [Fact]
+    public async Task RefundRequested_WhenAlreadyRecordedOnPartiallyRefundedPayment_ShouldNotDuplicateRefundRow_AndShouldSupportSecondPartialRefund()
+    {
+        // Arrange — dedicated harness with mocked IPaymentRepository
+        var payment = new Payment(2050, 42, 200000m, "VND", PaymentMethod.STRIPE);
+        payment.Complete("pi_partial_2050", "{}");
+
+        var paymentRepoMock = new Mock<IPaymentRepository>();
+        paymentRepoMock
+            .Setup(r => r.GetByIdAsync(payment.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(payment);
+
+        var services = new ServiceCollection();
+        services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
+        services.AddSingleton(paymentRepoMock.Object);
+        services.AddMassTransitTestHarness(x =>
+        {
+            x.AddSagaStateMachine<PaymentStateMachine, PaymentSagaState>()
+                .InMemoryRepository();
+        });
+
+        await using var provider = services.BuildServiceProvider(true);
+        var harness = provider.GetRequiredService<ITestHarness>();
+        var sagaHarness = harness.GetSagaStateMachineHarness<PaymentStateMachine, PaymentSagaState>();
+
+        await harness.Start();
+        try
+        {
+            await harness.Bus.Publish(new PaymentInitiated
+            {
+                CorrelationId = payment.SagaId,
+                PaymentId = payment.Id,
+                OrderId = payment.OrderId,
+                UserId = payment.UserId,
+                Amount = payment.Amount,
+                Currency = payment.Currency,
+                PaymentMethod = "STRIPE"
+            });
+            await Task.Delay(50);
+
+            await harness.Bus.Publish(new GatewayCallbackReceived
+            {
+                CorrelationId = payment.SagaId,
+                PaymentMethod = "STRIPE",
+                IsSuccess = true,
+                TransactionId = "pi_partial_2050"
+            });
+            await Task.Delay(50);
+
+            // Simulate handler recording first 50% partial refund (100k)
+            var firstRefund = payment.AddRefund(100000m, "First 50%");
+            firstRefund.Approve();
+            firstRefund.Process();
+            payment.MarkAsRefunded();
+            Assert.Equal(PaymentStatus.PARTIALLY_REFUNDED, payment.Status);
+
+            // Act 1 — publish RefundRequested with RefundAlreadyRecorded = true
+            await harness.Bus.Publish(new RefundRequested
+            {
+                CorrelationId = payment.SagaId,
+                PaymentId = payment.Id,
+                Amount = 100000m,
+                Reason = "First 50%",
+                RefundAlreadyRecorded = true
+            });
+
+            var deadline = DateTime.UtcNow.AddSeconds(3);
+            while (DateTime.UtcNow < deadline)
+            {
+                if (sagaHarness.Sagas.Select(s => s.CorrelationId == payment.SagaId && s.CurrentState == "Refunded").Any())
+                    break;
+                await Task.Delay(50);
+            }
+
+            Assert.Single(payment.Refunds);
+            Assert.True(await harness.Published.Any<EventEnvelope<PaymentRefunded>>(
+                m => m.Context.Message.Payload.CorrelationId == payment.SagaId &&
+                     m.Context.Message.Payload.RefundAmount == 100000m));
+
+            // Act 2 — handler records second 50% refund while saga is already in Refunded
+            var secondRefund = payment.AddRefund(100000m, "Remaining 50%");
+            secondRefund.Approve();
+            secondRefund.Process();
+            payment.MarkAsRefunded();
+
+            await harness.Bus.Publish(new RefundRequested
+            {
+                CorrelationId = payment.SagaId,
+                PaymentId = payment.Id,
+                Amount = 100000m,
+                Reason = "Remaining 50%",
+                RefundAlreadyRecorded = true
+            });
+
+            await Task.Delay(100);
+
+            Assert.Equal(2, payment.Refunds.Count);
+            Assert.True(await harness.Published.Any<EventEnvelope<PaymentRefunded>>(
+                m => m.Context.Message.Payload.CorrelationId == payment.SagaId &&
+                     m.Context.Message.Payload.RefundAmount == 100000m &&
+                     m.Context.Message.Payload.Reason == "Remaining 50%"));
+        }
+        finally
+        {
+            await harness.Stop();
+        }
     }
 
     // ── Duplicate PaymentInitiated — idempotent ───────────────────────────────
