@@ -1,15 +1,16 @@
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
+using PaymentService.Application.DTOs;
 using PaymentService.Application.Features.Payments.Queries;
-using PaymentService.Domain.Enums;
+using PaymentService.Application.Features.Refunds.Commands;
 using PaymentService.Presentation.Models;
 
 namespace PaymentService.Presentation.Controllers;
 
 /// <summary>
 /// Internal-only endpoints — blocked at the API Gateway level.
-/// Authenticated via X-Internal-Api-Key header.
-/// Used by Booking Service to check payment status.
+/// Authenticated via X-Internal-Token header (INTERNAL_API_TOKEN).
+/// Used by Booking Service to check payment status and execute order refunds.
 /// </summary>
 [ApiController]
 [Route("internal/payments")]
@@ -30,5 +31,17 @@ public class InternalPaymentsController : ControllerBase
     {
         var status = await _mediator.Send(new GetPaymentStatusInternalQuery(orderId));
         return Ok(ApiResponse<object>.Ok(new { orderId, status = status.ToString() }));
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // POST /internal/payments/order/{orderId}/refund
+    // Direct order refund (called internally by booking-service)
+    // ─────────────────────────────────────────────────────────────────────────
+    [HttpPost("order/{orderId:long}/refund")]
+    public async Task<IActionResult> ExecuteOrderRefund(long orderId, [FromBody] ExecuteOrderRefundRequest request)
+    {
+        var command = new ExecuteOrderRefundCommand(orderId, request.Amount, request.Reason ?? "Order refund requested");
+        var refund = await _mediator.Send(command);
+        return Ok(ApiResponse<RefundDto>.Ok(refund, "Order refund processed successfully"));
     }
 }

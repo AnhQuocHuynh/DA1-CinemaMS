@@ -8,7 +8,12 @@ using PaymentService.Domain.Interfaces;
 
 namespace PaymentService.Application.Features.Refunds.Commands;
 
-public record RequestRefundCommand(long PaymentId, decimal Amount, string Reason) : IRequest<RefundDto>;
+public record RequestRefundCommand(
+    long PaymentId,
+    decimal Amount,
+    string Reason,
+    long RequesterUserId,
+    bool IsAdmin) : IRequest<RefundDto>;
 
 public class RequestRefundCommandValidator : AbstractValidator<RequestRefundCommand>
 {
@@ -36,6 +41,9 @@ public class RequestRefundCommandHandler : IRequestHandler<RequestRefundCommand,
         var payment = await _paymentRepository.GetByIdAsync(request.PaymentId, cancellationToken);
         if (payment == null)
             throw new PaymentNotFoundException(request.PaymentId);
+
+        if (!request.IsAdmin && payment.UserId != request.RequesterUserId)
+            throw new ForbiddenAccessException("You are not allowed to refund this payment.");
 
         // Domain logic to add refund
         var refund = payment.AddRefund(request.Amount, request.Reason);

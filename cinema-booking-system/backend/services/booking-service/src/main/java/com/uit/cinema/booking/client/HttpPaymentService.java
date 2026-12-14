@@ -34,7 +34,7 @@ public class HttpPaymentService {
     public void executeOrderRefund(Long orderId, BigDecimal amount, String reason) {
         try {
             restClient.post()
-                .uri("/api/payments/order/{orderId}/refund", orderId)
+                .uri("/internal/payments/order/{orderId}/refund", orderId)
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(Map.of(
                     "amount", amount,
