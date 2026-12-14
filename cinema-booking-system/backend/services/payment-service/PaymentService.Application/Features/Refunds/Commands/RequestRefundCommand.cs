@@ -1,9 +1,11 @@
+using System;
 using System.Threading;
 using System.Threading.Tasks;
 using FluentValidation;
 using MediatR;
 using PaymentService.Application.DTOs;
 using PaymentService.Application.Exceptions;
+using PaymentService.Domain.Entities;
 using PaymentService.Domain.Interfaces;
 
 namespace PaymentService.Application.Features.Refunds.Commands;
@@ -46,7 +48,15 @@ public class RequestRefundCommandHandler : IRequestHandler<RequestRefundCommand,
             throw new ForbiddenAccessException("You are not allowed to refund this payment.");
 
         // Domain logic to add refund
-        var refund = payment.AddRefund(request.Amount, request.Reason);
+        Refund refund;
+        try
+        {
+            refund = payment.AddRefund(request.Amount, request.Reason);
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new InvalidPaymentStateException(ex.Message);
+        }
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 

@@ -68,6 +68,9 @@ public class ExecuteOrderRefundCommandHandler : IRequestHandler<ExecuteOrderRefu
         if (payment.Status != PaymentStatus.COMPLETED && payment.Status != PaymentStatus.PARTIALLY_REFUNDED)
             throw new InvalidPaymentStateException($"Cannot refund payment in status {payment.Status}");
 
+        if (payment.GetProcessedRefundAmount() + request.Amount > payment.Amount)
+            throw new InvalidPaymentStateException("Refund amount exceeds remaining refundable payment amount.");
+
         // For online gateways (Stripe/PayPal), execute gateway refund
         if (!string.IsNullOrEmpty(payment.TransactionId) && payment.PaymentMethod.HasValue && payment.PaymentMethod.Value != PaymentMethod.CASH)
         {
@@ -79,6 +82,7 @@ public class ExecuteOrderRefundCommandHandler : IRequestHandler<ExecuteOrderRefu
             }
         }
 
+        payment.SupersedePendingRefunds();
         var refund = payment.AddRefund(request.Amount, request.Reason);
         refund.Approve();
         refund.Process();
@@ -91,7 +95,8 @@ public class ExecuteOrderRefundCommandHandler : IRequestHandler<ExecuteOrderRefu
                 CorrelationId = payment.SagaId,
                 PaymentId = payment.Id,
                 Amount = request.Amount,
-                Reason = request.Reason
+                Reason = request.Reason,
+                RefundAlreadyRecorded = true
             }, cancellationToken);
         }
 

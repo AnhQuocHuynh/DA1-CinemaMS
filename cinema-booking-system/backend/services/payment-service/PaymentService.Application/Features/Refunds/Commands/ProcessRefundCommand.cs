@@ -1,3 +1,4 @@
+using System;
 using System.Threading;
 using System.Threading.Tasks;
 using MassTransit;
@@ -5,6 +6,7 @@ using MediatR;
 using PaymentService.Application.Contracts;
 using PaymentService.Application.Exceptions;
 using PaymentService.Application.IntegrationEvents;
+using PaymentService.Domain.Enums;
 using PaymentService.Domain.Interfaces;
 
 namespace PaymentService.Application.Features.Refunds.Commands;
@@ -37,7 +39,10 @@ public class ProcessRefundCommandHandler : IRequestHandler<ProcessRefundCommand,
     {
         var refund = await _refundRepository.GetByIdAsync(request.RefundId, cancellationToken);
         if (refund == null)
-            throw new PaymentGatewayException($"Refund {request.RefundId} not found");
+            throw new RefundNotFoundException(request.RefundId);
+
+        if (refund.Status != RefundStatus.PENDING)
+            throw new InvalidPaymentStateException($"Refund {request.RefundId} is in status {refund.Status} and cannot be processed.");
 
         var payment = await _paymentRepository.GetByIdAsync(refund.PaymentId, cancellationToken);
         if (payment == null)
@@ -45,20 +50,28 @@ public class ProcessRefundCommandHandler : IRequestHandler<ProcessRefundCommand,
 
         if (request.Approve)
         {
-            refund.Approve();
+            try
+            {
+                payment.ValidateApprovalCapacity(refund);
+            }
+            catch (InvalidOperationException ex)
+            {
+                throw new InvalidPaymentStateException(ex.Message);
+            }
 
             if (!payment.PaymentMethod.HasValue)
-                throw new PaymentGatewayException("Payment has no payment method recorded.");
+                throw new InvalidPaymentStateException("Payment has no payment method recorded.");
+
+            if (string.IsNullOrEmpty(payment.TransactionId))
+                throw new InvalidPaymentStateException("Payment has no transaction ID.");
 
             var gateway = _paymentGatewayFactory.GetGateway(payment.PaymentMethod.Value);
-            if (string.IsNullOrEmpty(payment.TransactionId))
-                throw new PaymentGatewayException("Payment has no transaction ID.");
-
             var refundResult = await gateway.RefundAsync(payment.TransactionId, refund.Amount, payment.Currency);
 
             if (!refundResult.IsSuccess)
                 throw new PaymentGatewayException($"Gateway refund failed: {refundResult.ErrorMessage}");
 
+            refund.Approve();
             refund.Process();
             payment.MarkAsRefunded();
 
@@ -68,7 +81,8 @@ public class ProcessRefundCommandHandler : IRequestHandler<ProcessRefundCommand,
                 CorrelationId = payment.SagaId,
                 PaymentId = payment.Id,
                 Amount = refund.Amount,
-                Reason = refund.Reason
+                Reason = refund.Reason,
+                RefundAlreadyRecorded = true
             }, cancellationToken);
         }
         else
