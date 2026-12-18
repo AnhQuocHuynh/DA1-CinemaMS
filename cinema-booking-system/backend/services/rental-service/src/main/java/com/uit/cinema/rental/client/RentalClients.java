@@ -14,9 +14,6 @@ public interface RentalClients {
     record MovieFact(Long id, Integer durationMinutes, boolean active) {
     }
 
-    record CinemaScope(String realmRole, List<Long> cinemaIds) {
-    }
-
     record UserSummary(Long id, String fullName, String email, String phone) {
     }
 
@@ -35,10 +32,6 @@ public interface RentalClients {
         boolean hasShowtimeOverlap(Long roomId, LocalDateTime start, LocalDateTime end);
 
         List<ShowtimeSlot> activeShowtimes(Long roomId, LocalDateTime from, LocalDateTime to);
-    }
-
-    interface CinemaScopeClient {
-        CinemaScope scopeOf(Long userId);
     }
 
     interface UserSummaryClient {

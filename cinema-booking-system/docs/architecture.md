@@ -1,8 +1,8 @@
 # Cinema Booking System — Microservices Architecture
 
-> **Status**: Active — Migration In Progress | **Last Audited**: 2026-11-17  
+> **Status**: Active — Migration In Progress | **Last Audited**: 2026-12-13  
 > **Origin**: Modular Monolith (Spring Boot 3.3 + PostgreSQL + Redis)  
-> **Current State**: Polyglot Microservices (Spring Boot 3.3 + ASP.NET Core 9 + Python 3.12 FastAPI) with Database-per-Service  
+> **Current State**: Polyglot Microservices (6 Spring Boot 3.3 + 5 ASP.NET Core 9 + 1 Python 3.12 FastAPI) with Database-per-Service  
 > **Legacy Rollback**: `backend_legacy/` — intact and runnable monolith
 
 ---
@@ -40,9 +40,9 @@ The refactored system splits services between **Spring Boot 3.3 (Java 21)**, **A
 
 | Area | Status |
 |---|---|
-| **Spring Boot services** (Catalog, Showtime, Booking, Analytics, Recommendation) | ✅ Migration-prepared — build, test, containerize independently |
-| **ASP.NET services** (Identity, Facility, Payment, Notification, API Gateway) | ✅ Implemented — Clean Architecture with MediatR/CQRS |
-| **Python AI service** (AI Chatbot / CineBot) | ✅ Implemented (backend) — FastAPI, `pgvector` RAG, L1/L2 caching, bilingual EN/VI guardrails; frontend widget pending |
+| **Spring Boot services** (Catalog, Showtime, Booking, Analytics, Recommendation, Rental) | ✅ Implemented — 6 Maven modules build, test, and containerize independently |
+| **ASP.NET services** (Identity, Facility, Payment, Notification, API Gateway) | ✅ Implemented — Clean Architecture with MediatR/CQRS (Track B hardening pending in `docs/ASPNET_TRACK_B_HANDOFF.md`) |
+| **Python AI service** (AI Chatbot / CineBot) | ✅ Implemented (backend + frontend `CinemaAssistant` widget) — FastAPI, `pgvector 0.8.1` RAG, L1/L2 caching, bilingual EN/VI guardrails |
 | **Infrastructure** (Keycloak, RabbitMQ, Neo4j, MongoDB, Observability) | ✅ Provisioned in Docker Compose |
 | **Cross-workstream integration** | 🔄 In progress — JWT activation, Payment→Booking saga wiring, frontend booking flow |
 | **Production cutover** | ⬜ Blocked on integration gates (see §15) |
@@ -1379,6 +1379,7 @@ cinema-booking-system/
 | Booking Service | 8083 | — |
 | Analytics Service | 8084 | — |
 | Recommendation Service | 8085 | — |
+| Rental Service | 8086 | — (via `/api/rentals/**` on Gateway) |
 | AI Chatbot Service | 5005 (→ :8000 in container) | — (via `/api/chat/**` on Gateway) |
 | PostgreSQL | 5432 | — |
 | Redis (general) | 6379 | — |
