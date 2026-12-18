@@ -25,7 +25,11 @@ public class InternalApiSecurityMiddleware
             return;
         }
 
-        var configuredToken = _configuration["InternalApi:Token"] ?? _configuration["INTERNAL_API_TOKEN"];
+        var configuredToken = _configuration["InternalApi:Token"];
+        if (string.IsNullOrWhiteSpace(configuredToken))
+        {
+            configuredToken = _configuration["INTERNAL_API_TOKEN"];
+        }
         if (string.IsNullOrWhiteSpace(configuredToken))
         {
             await WriteUnauthorizedResponse(context, "Internal API token is not configured.");

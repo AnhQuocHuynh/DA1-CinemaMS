@@ -249,11 +249,13 @@ class StaffBookingServiceImplTest {
         when(ticketRepository.countByOrderIdInAndStatus(List.of(1L), Ticket.TicketStatus.CHECKED_IN)).thenReturn(6L);
         when(ticketRepository.countByOrderIdInAndStatus(List.of(3L), Ticket.TicketStatus.CHECKED_IN)).thenReturn(4L);
         when(ticketRepository.countByOrderIdInAndStatus(List.of(1L), Ticket.TicketStatus.VALID)).thenReturn(2L);
+        when(ticketRepository.countByOrderIdInAndStatus(List.of(1L), Ticket.TicketStatus.EXPIRED)).thenReturn(1L);
 
         StaffValidationStatsResponse stats = staffBookingService.getValidationStats();
 
         assertThat(stats.getTotalValidated()).isEqualTo(6L);
         assertThat(stats.getPendingCheckIns()).isEqualTo(2L);
+        assertThat(stats.getExpiredTickets()).isEqualTo(1L);
         assertThat(stats.getTotalBookings()).isEqualTo(1L);
         assertThat(stats.getValidatedDelta()).isEqualTo(2L);
         assertThat(stats.getValidatedDeltaPercent()).isEqualTo(50);
@@ -310,5 +312,51 @@ class StaffBookingServiceImplTest {
 
         assertThat(todayList).singleElement().extracting("id").isEqualTo("#BK-11");
         assertThat(validationList).singleElement().extracting("id").isEqualTo("#BK-11");
+    }
+
+    @Test
+    void getValidationBookings_MapsPendingValidatedExpiredAndCancelledStatuses() {
+        Order futurePending = Order.builder()
+                .id(1L).showtimeId(10L).status(Order.OrderStatus.PAID)
+                .tickets(List.of(Ticket.builder().ticketCode("TK-1").status(Ticket.TicketStatus.VALID).build()))
+                .build();
+        Order pastValid = Order.builder()
+                .id(2L).showtimeId(20L).status(Order.OrderStatus.PAID)
+                .tickets(List.of(Ticket.builder().ticketCode("TK-2").status(Ticket.TicketStatus.VALID).build()))
+                .build();
+        Order persistedExpired = Order.builder()
+                .id(3L).showtimeId(20L).status(Order.OrderStatus.PAID)
+                .tickets(List.of(Ticket.builder().ticketCode("TK-3").status(Ticket.TicketStatus.EXPIRED).build()))
+                .build();
+        Order checkedIn = Order.builder()
+                .id(4L).showtimeId(10L).status(Order.OrderStatus.PAID)
+                .tickets(List.of(Ticket.builder().ticketCode("TK-4").status(Ticket.TicketStatus.CHECKED_IN).build()))
+                .build();
+        Order refunded = Order.builder()
+                .id(5L).showtimeId(10L).status(Order.OrderStatus.PAID)
+                .tickets(List.of(Ticket.builder().ticketCode("TK-5").status(Ticket.TicketStatus.REFUNDED).build()))
+                .build();
+
+        when(authenticatedUserIdResolver.currentStaffCinemaId()).thenReturn(Optional.empty());
+        when(orderRepository.findByStatusOrderByCreatedAtDesc(Order.OrderStatus.PAID))
+                .thenReturn(List.of(futurePending, pastValid, persistedExpired, checkedIn, refunded));
+        when(seatReservationService.findSchedules(any())).thenReturn(List.of(
+                new ShowtimeScheduleView(10L, 1L, null, 1L, LocalDateTime.now().plusHours(1), LocalDateTime.now().plusHours(3), "SCHEDULED"),
+                new ShowtimeScheduleView(20L, 1L, null, 1L, LocalDateTime.now().minusDays(28), LocalDateTime.now().minusDays(28).plusHours(2), "ENDED")
+        ));
+        when(orderResponseMapper.toResponse(any(Order.class))).thenAnswer(inv -> {
+            Order o = inv.getArgument(0);
+            return OrderResponse.builder().id(o.getId()).displayTitle("Movie").build();
+        });
+
+        var result = staffBookingService.getValidationBookings(20);
+
+        assertThat(result).extracting("id", "status").containsExactly(
+                org.assertj.core.groups.Tuple.tuple("#BK-1", "pending"),
+                org.assertj.core.groups.Tuple.tuple("#BK-2", "expired"),
+                org.assertj.core.groups.Tuple.tuple("#BK-3", "expired"),
+                org.assertj.core.groups.Tuple.tuple("#BK-4", "validated"),
+                org.assertj.core.groups.Tuple.tuple("#BK-5", "cancelled")
+        );
     }
 }

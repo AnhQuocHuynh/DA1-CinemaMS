@@ -345,6 +345,11 @@ export const QRChecker: React.FC = () => {
                   <p className="text-on-surface-variant text-xs sm:text-sm truncate">
                     {scanResult.seatLabel} • {scanResult.ticketType}
                   </p>
+                  {scanResult.status !== 'valid' && errorMessage && (
+                    <p className="text-error text-xs font-medium mt-0.5 line-clamp-2">
+                      {errorMessage}
+                    </p>
+                  )}
                 </div>
                 <button
                   type="button"

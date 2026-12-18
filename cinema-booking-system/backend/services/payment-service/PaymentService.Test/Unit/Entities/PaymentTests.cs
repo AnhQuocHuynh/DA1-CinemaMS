@@ -185,4 +185,37 @@ public class PaymentTests
         Assert.Equal(PaymentMethod.CASH, payment.PaymentMethod);
         Assert.Equal(PaymentStatus.PENDING, payment.Status);
     }
+
+    // ── Expire ────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public void Expire_ShouldSetStatusToExpired_WhenPaymentIsCreated()
+    {
+        var payment = new Payment(1, 42, 180000m, "VND");
+
+        payment.Expire();
+
+        Assert.Equal(PaymentStatus.EXPIRED, payment.Status);
+        Assert.NotNull(payment.UpdatedAt);
+    }
+
+    [Fact]
+    public void Expire_ShouldSetStatusToExpired_WhenPaymentIsPending()
+    {
+        var payment = new Payment(1, 42, 180000m, "VND", PaymentMethod.STRIPE);
+
+        payment.Expire();
+
+        Assert.Equal(PaymentStatus.EXPIRED, payment.Status);
+        Assert.NotNull(payment.UpdatedAt);
+    }
+
+    [Fact]
+    public void Expire_ShouldThrow_WhenPaymentIsCompleted()
+    {
+        var payment = new Payment(1, 42, 180000m, "VND", PaymentMethod.STRIPE);
+        payment.Complete("pi_test", null);
+
+        Assert.Throws<InvalidOperationException>(() => payment.Expire());
+    }
 }

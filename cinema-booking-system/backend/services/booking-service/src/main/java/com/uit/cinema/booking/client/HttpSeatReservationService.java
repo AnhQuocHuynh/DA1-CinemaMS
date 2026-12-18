@@ -19,11 +19,18 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 @Slf4j
 @Component
 public class HttpSeatReservationService implements SeatReservationService {
+
+    private static final int SCHEDULE_BATCH_SIZE = 200;
 
     private final RestClient restClient;
     private final ObjectMapper objectMapper;
@@ -97,8 +104,28 @@ public class HttpSeatReservationService implements SeatReservationService {
 
     @Override
     public ShowtimeScheduleView getSchedule(Long showtimeId) {
-        return findSchedule(showtimeId)
-            .orElseThrow(() -> new CustomException("Showtime not found", HttpStatus.NOT_FOUND, "SHOWTIME_NOT_FOUND"));
+        if (showtimeId == null) {
+            throw new CustomException("Showtime not found", HttpStatus.NOT_FOUND, "SHOWTIME_NOT_FOUND");
+        }
+        try {
+            ApiResponse<ShowtimeScheduleView> response = restClient.get()
+                .uri("/internal/showtimes/{showtimeId}/schedule", showtimeId)
+                .retrieve()
+                .body(new ParameterizedTypeReference<ApiResponse<ShowtimeScheduleView>>() {});
+            ShowtimeScheduleView data = requireData(response);
+            if (data == null) {
+                throw new CustomException("Showtime not found", HttpStatus.NOT_FOUND, "SHOWTIME_NOT_FOUND");
+            }
+            return data;
+        } catch (RestClientResponseException ex) {
+            log.error("Showtime service returned {} on GET /internal/showtimes/{}/schedule: body={}",
+                ex.getStatusCode(), showtimeId, ex.getResponseBodyAsString());
+            throw handleResponseException(ex);
+        } catch (RestClientException ex) {
+            log.error("Failed to connect to showtime service on GET /internal/showtimes/{}/schedule: {}",
+                showtimeId, ex.getMessage());
+            throw unavailable();
+        }
     }
 
     @Override
@@ -111,6 +138,34 @@ public class HttpSeatReservationService implements SeatReservationService {
             showtimeId,
             new ParameterizedTypeReference<ApiResponse<ShowtimeScheduleView>>() {}
         );
+    }
+
+    @Override
+    public List<ShowtimeScheduleView> findSchedules(Collection<Long> showtimeIds) {
+        if (showtimeIds == null || showtimeIds.isEmpty()) {
+            return List.of();
+        }
+        List<Long> distinctIds = showtimeIds.stream()
+            .filter(Objects::nonNull)
+            .distinct()
+            .toList();
+        if (distinctIds.isEmpty()) {
+            return List.of();
+        }
+
+        List<ShowtimeScheduleView> results = new ArrayList<>(distinctIds.size());
+        for (int i = 0; i < distinctIds.size(); i += SCHEDULE_BATCH_SIZE) {
+            List<Long> chunk = distinctIds.subList(i, Math.min(i + SCHEDULE_BATCH_SIZE, distinctIds.size()));
+            List<ShowtimeScheduleView> batch = post(
+                "/internal/showtimes/schedules/batch",
+                Map.of("showtimeIds", chunk),
+                new ParameterizedTypeReference<ApiResponse<List<ShowtimeScheduleView>>>() {}
+            );
+            if (batch != null) {
+                results.addAll(batch);
+            }
+        }
+        return results;
     }
 
     @Override

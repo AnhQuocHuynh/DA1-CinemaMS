@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.uit.cinema.core.exception.CustomException;
 import com.uit.cinema.showtime.service.contract.SeatBookingRequest;
 import com.uit.cinema.showtime.service.contract.SeatHoldValidationResult;
+import com.uit.cinema.showtime.service.contract.ShowtimeScheduleView;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
@@ -84,6 +85,62 @@ class HttpSeatReservationServiceTest {
         );
 
         assertEquals("SHOWTIME_RESERVATION_UNAVAILABLE", ex.getErrorCode());
+        server.verify();
+    }
+
+    @Test
+    void getSchedule_WhenShowtimeReturnsServerError_FailsClosed() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        HttpSeatReservationService client = new HttpSeatReservationService(
+            builder,
+            new ObjectMapper(),
+            "http://showtime-service",
+            "secret"
+        );
+
+        server.expect(requestTo("http://showtime-service/internal/showtimes/99/schedule"))
+            .andExpect(method(HttpMethod.GET))
+            .andExpect(header("X-Internal-Token", "secret"))
+            .andRespond(withServerError());
+
+        CustomException ex = assertThrows(CustomException.class, () -> client.getSchedule(99L));
+
+        assertEquals("SHOWTIME_RESERVATION_UNAVAILABLE", ex.getErrorCode());
+        server.verify();
+    }
+
+    @Test
+    void findSchedules_BatchesShowtimeIdsWithInternalToken() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        HttpSeatReservationService client = new HttpSeatReservationService(
+            builder,
+            new ObjectMapper(),
+            "http://showtime-service",
+            "secret"
+        );
+
+        server.expect(requestTo("http://showtime-service/internal/showtimes/schedules/batch"))
+            .andExpect(method(HttpMethod.POST))
+            .andExpect(header("X-Internal-Token", "secret"))
+            .andExpect(content().json("""
+                { "showtimeIds": [10, 11] }
+                """))
+            .andRespond(withSuccess("""
+                {
+                  "success": true,
+                  "data": [
+                    { "showtimeId": 10, "status": "ENDED" },
+                    { "showtimeId": 11, "status": "SCHEDULED" }
+                  ]
+                }
+                """, MediaType.APPLICATION_JSON));
+
+        List<ShowtimeScheduleView> schedules = client.findSchedules(List.of(10L, 10L, 11L));
+
+        assertEquals(2, schedules.size());
+        assertEquals("ENDED", schedules.get(0).status());
         server.verify();
     }
 }

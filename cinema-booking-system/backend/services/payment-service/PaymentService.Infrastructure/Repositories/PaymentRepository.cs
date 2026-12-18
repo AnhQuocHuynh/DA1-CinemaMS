@@ -95,4 +95,34 @@ public class PaymentRepository : IPaymentRepository
 
         return claimed;
     }
+
+    public async Task<List<(long Id, Guid SagaId)>> ClaimExpiredPendingPaymentsAsync(
+        DateTime cutoff, int batchSize = 50, CancellationToken cancellationToken = default)
+    {
+        var candidates = await _context.Payments
+            .Where(p => p.Status == PaymentStatus.PENDING && (p.UpdatedAt ?? p.CreatedAt) <= cutoff)
+            .OrderBy(p => p.UpdatedAt ?? p.CreatedAt)
+            .Select(p => new { p.Id, p.SagaId })
+            .Take(batchSize)
+            .ToListAsync(cancellationToken);
+
+        var claimed = new List<(long Id, Guid SagaId)>();
+
+        foreach (var candidate in candidates)
+        {
+            var affected = await _context.Payments
+                .Where(p => p.Id == candidate.Id && p.Status == PaymentStatus.PENDING)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(p => p.Status, PaymentStatus.EXPIRED)
+                    .SetProperty(p => p.UpdatedAt, DateTime.UtcNow),
+                    cancellationToken);
+
+            if (affected > 0)
+            {
+                claimed.Add((candidate.Id, candidate.SagaId));
+            }
+        }
+
+        return claimed;
+    }
 }

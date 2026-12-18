@@ -148,6 +148,76 @@ public class PaymentStateMachineTests : IAsyncLifetime
                  m.Context.Message.Payload.Reason == "Payment initiation timed out (10 minutes)"));
     }
 
+    // ── Pending → Finalized (35-minute abandoned payment expiration) ──────────
+
+    [Fact]
+    public async Task PaymentSlotExpired_WhenPending_ShouldPublishOrderExpiredWith35MinuteReason()
+    {
+        var correlationId = NewCorrelation();
+
+        await _harness.Bus.Publish(new PaymentInitiated
+        {
+            CorrelationId = correlationId,
+            PaymentId = 1009,
+            OrderId = 2009,
+            UserId = 42,
+            Amount = 140000m,
+            Currency = "VND",
+            PaymentMethod = "STRIPE"
+        });
+
+        await AssertSagaInState(correlationId, "Pending");
+        await Task.Delay(50);
+
+        await _harness.Bus.Publish(new PaymentSlotExpired
+        {
+            CorrelationId = correlationId
+        });
+
+        await Task.Delay(50);
+        await AssertSagaInState(correlationId, "Final");
+        Assert.True(await _harness.Published.Any<EventEnvelope<OrderExpired>>(
+            m => m.Context.Message.Payload.CorrelationId == correlationId &&
+                 m.Context.Message.Payload.OrderId == 2009 &&
+                 m.Context.Message.Payload.Reason == "Pending payment timed out (35 minutes)"));
+    }
+
+    [Fact]
+    public async Task GatewayCallbackSucceeded_WhenAlreadyFinalizedExpired_ShouldNotPublishPaymentCompleted()
+    {
+        var correlationId = NewCorrelation();
+
+        await _harness.Bus.Publish(new PaymentInitiated
+        {
+            CorrelationId = correlationId,
+            PaymentId = 1010,
+            OrderId = 2010,
+            UserId = 42,
+            Amount = 140000m,
+            Currency = "VND",
+            PaymentMethod = "STRIPE"
+        });
+
+        await AssertSagaInState(correlationId, "Pending");
+        await Task.Delay(50);
+
+        await _harness.Bus.Publish(new PaymentSlotExpired { CorrelationId = correlationId });
+        await AssertSagaInState(correlationId, "Final");
+        await Task.Delay(50);
+
+        await _harness.Bus.Publish(new GatewayCallbackReceived
+        {
+            CorrelationId = correlationId,
+            PaymentMethod = "STRIPE",
+            IsSuccess = true,
+            TransactionId = "pi_late_after_expire"
+        });
+
+        await Task.Delay(50);
+        Assert.False(await _harness.Published.Any<EventEnvelope<PaymentCompleted>>(
+            m => m.Context.Message.Payload.CorrelationId == correlationId));
+    }
+
     // ── Pending → Completed (success callback) ────────────────────────────────
 
     [Fact]

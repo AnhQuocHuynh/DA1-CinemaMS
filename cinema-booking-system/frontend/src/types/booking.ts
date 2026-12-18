@@ -48,7 +48,7 @@ export interface BackendTicket {
   ticketCode: string;
   qrCodeData: string;   // base64 PNG
   price: string;
-  status: 'VALID' | 'USED' | 'CANCELLED' | 'CHECKED_IN' | 'REFUNDED';
+  status: 'VALID' | 'USED' | 'CANCELLED' | 'CHECKED_IN' | 'REFUNDED' | 'EXPIRED';
   seatLabel?: string;
   checkedInAt: string | null;
   createdAt: string;

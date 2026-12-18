@@ -10,6 +10,7 @@ import com.uit.cinema.showtime.service.contract.SeatBookingResult;
 import com.uit.cinema.showtime.service.contract.SeatHoldValidationResult;
 import com.uit.cinema.showtime.service.contract.SeatReleaseRequest;
 import com.uit.cinema.showtime.service.contract.ShowtimeScheduleView;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -33,6 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -51,6 +53,11 @@ class SeatReservationServiceImplTest {
 
     @InjectMocks
     private SeatReservationServiceImpl seatReservationService;
+
+    @BeforeEach
+    void setUpActiveShowtime() {
+        lenient().when(showtimeRepository.findById(1L)).thenReturn(Optional.of(activeShowtime(1L)));
+    }
 
     @Test
     void validateHeldSeats_Success() {
@@ -408,6 +415,81 @@ class SeatReservationServiceImplTest {
 
         assertEquals(1, result.affectedRows());
         assertEquals(ShowtimeSeat.SeatStatus.BOOKED, seat.getStatus());
+    }
+
+    @Test
+    void validateHeldSeats_whenShowtimeEnded_throwsShowtimeEnded() {
+        Showtime ended = activeShowtime(1L);
+        ended.setStatus(Showtime.Status.ENDED);
+        when(showtimeRepository.findById(1L)).thenReturn(Optional.of(ended));
+
+        CustomException ex = assertThrows(
+            CustomException.class,
+            () -> seatReservationService.validateHeldSeats(new SeatBookingRequest(1L, 1L, List.of(10L)))
+        );
+
+        assertEquals("SHOWTIME_ENDED", ex.getErrorCode());
+        assertEquals(HttpStatus.CONFLICT, ex.getStatus());
+        verify(showtimeSeatRepository, never()).findAllById(any());
+    }
+
+    @Test
+    void bookAvailableSeats_whenShowtimePastEndTime_throwsShowtimeEnded() {
+        Showtime past = activeShowtime(1L);
+        past.setStartTime(LocalDateTime.now().minusHours(4));
+        past.setEndTime(LocalDateTime.now().minusMinutes(5));
+        when(showtimeRepository.findById(1L)).thenReturn(Optional.of(past));
+
+        CustomException ex = assertThrows(
+            CustomException.class,
+            () -> seatReservationService.bookAvailableSeats(new SeatBookingRequest(1L, 1L, List.of(10L)))
+        );
+
+        assertEquals("SHOWTIME_ENDED", ex.getErrorCode());
+        assertEquals(HttpStatus.CONFLICT, ex.getStatus());
+        verify(showtimeSeatRepository, never()).saveAll(anyList());
+    }
+
+    @Test
+    void confirmHeldSeats_whenShowtimeCancelled_throwsShowtimeCancelled() {
+        Showtime cancelled = activeShowtime(1L);
+        cancelled.setStatus(Showtime.Status.CANCELLED);
+        when(showtimeRepository.findById(1L)).thenReturn(Optional.of(cancelled));
+
+        CustomException ex = assertThrows(
+            CustomException.class,
+            () -> seatReservationService.confirmHeldSeats(new SeatBookingRequest(1L, 1L, List.of(10L)))
+        );
+
+        assertEquals("SHOWTIME_CANCELLED", ex.getErrorCode());
+        assertEquals(HttpStatus.CONFLICT, ex.getStatus());
+        verify(showtimeSeatRepository, never()).saveAll(anyList());
+    }
+
+    @Test
+    void findSchedules_deduplicatesIdsAndMapsViews() {
+        Showtime s1 = activeShowtime(1L);
+        Showtime s2 = activeShowtime(2L);
+        s2.setStatus(Showtime.Status.ENDED);
+        when(showtimeRepository.findAllByIdIn(List.of(1L, 2L))).thenReturn(List.of(s1, s2));
+
+        List<ShowtimeScheduleView> views = seatReservationService.findSchedules(java.util.Arrays.asList(1L, 1L, null, 2L));
+
+        assertEquals(2, views.size());
+        assertEquals("SCHEDULED", views.get(0).status());
+        assertEquals("ENDED", views.get(1).status());
+    }
+
+    private Showtime activeShowtime(Long id) {
+        return Showtime.builder()
+            .id(id)
+            .movieId(2L)
+            .roomId(3L)
+            .startTime(LocalDateTime.now().plusHours(1))
+            .endTime(LocalDateTime.now().plusHours(3))
+            .basePrice(BigDecimal.valueOf(80000))
+            .status(Showtime.Status.SCHEDULED)
+            .build();
     }
 
     private ShowtimeSeat availableSeat(Long seatId) {

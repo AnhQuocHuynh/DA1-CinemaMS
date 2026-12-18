@@ -285,6 +285,7 @@
       "CANCELLED": "Đã huỷ",
       "VALID": "Hợp lệ",
       "CHECKED_IN": "Đã vào",
+      "EXPIRED": "Hết hạn",
       "USED": "Đã dùng"
     },
     "modal": {
@@ -392,7 +393,8 @@
     "qrUnavailable": "QR không khả dụng",
     "movieTicket": "VÉ XEM PHIM",
     "belongsToOrder": "Vé này thuộc Đơn hàng #{{orderId}}.",
-    "manageOrderRefund": "Quản lý & Hoàn vé đơn hàng"
+    "manageOrderRefund": "Quản lý & Hoàn vé đơn hàng",
+    "expiredNotice": "Suất chiếu này đã kết thúc. Vé đã hết hạn và không còn giá trị sử dụng."
   },
   "adminPermissions": {
     "deleteConfirm": "Bạn có chắc chắn muốn xóa người dùng này không? Hành động này không thể hoàn tác.",
@@ -629,7 +631,7 @@
     "themeDesc": "Chọn chế độ sáng, tối hoặc theo hệ thống."
   },
   "staffDashboard": {
-    "title": "Bảng điều khiển nhân viên 👔",
+    "title": "Bảng điều khiển nhân viên",
     "subtitle": "Quản lý vé hôm nay và dịch vụ khách hàng",
     "newBooking": "Đặt vé mới",
     "scanTickets": "Quét vé",
@@ -732,10 +734,18 @@
     "checkInSuccess": "Đã hoàn tất check-in.",
     "filterPending": "Chờ check-in",
     "filterValidated": "Đã xác nhận",
+    "filterExpired": "Hết hạn",
     "lookupBtn": "Tra cứu",
     "noMatches": "Không tìm thấy đơn đặt vé phù hợp.",
+    "noValidTicketsToCheckIn": "Không có vé hợp lệ nào để check-in.",
     "printPdfAction": "In PDF",
-    "ticketNotFound": "Không tìm thấy vé với mã {{code}}."
+    "ticketNotFound": "Không tìm thấy vé với mã {{code}}.",
+    "status": {
+      "pending": "Chờ check-in",
+      "validated": "Đã check-in",
+      "expired": "Hết hạn",
+      "cancelled": "Đã hủy"
+    }
   },
   "staffQRChecker": {
     "errorCheckIn": "Lỗi khi check-in",
@@ -841,7 +851,8 @@
   "movieSearch": {
     "back": "Quay lại",
     "title": "Kết quả tìm kiếm",
-    "showingResults": "Hiển thị {{count}} kết quả cho <1>\"{{query}}\"</1>",
+    "showingResults": "Hiển thị {{count}} kết quả cho <highlight>\"{{query}}\"</highlight>",
+    "showingAllResults": "Hiển thị {{count}} kết quả cho <highlight>{{catalogs}}</highlight>",
     "allCatalogs": "tất cả danh mục",
     "noMatches": "Không tìm thấy kết quả chính xác",
     "tryAnother": "Thử một từ khóa khác như thể loại, rạp, hoặc tên.",
@@ -1247,7 +1258,29 @@
     "orderRefunded": "Hoàn tiền đơn hàng",
     "viewTickets": "Xem vé",
     "retry": "Thử lại",
-    "viewDetails": "Xem chi tiết"
+    "viewDetails": "Xem chi tiết",
+    "titles": {
+      "reservationCancelledForOrder": "Đã hủy giữ ghế cho đơn #{{orderId}}",
+      "paymentRefundedForOrder": "Đã hoàn tiền cho đơn #{{orderId}}",
+      "paymentFailedForOrder": "Thanh toán thất bại cho đơn #{{orderId}}",
+      "orderRefundedTitle": "Đơn #{{orderId}} đã được hoàn tiền"
+    },
+    "reasons": {
+      "pendingOrderTimeout": "Bạn chưa hoàn tất thanh toán đúng hạn nên phiên giữ ghế đã hết hạn và ghế đã được mở lại.",
+      "paymentInitiationTimeout": "Bạn chưa bắt đầu thanh toán trong vòng 10 phút nên phiên giữ ghế đã hết hạn và ghế đã được mở lại.",
+      "sessionExpired": "Phiên giữ ghế của bạn đã hết hạn. Các ghế đang giữ đã được mở lại.",
+      "seatsChanged": "Đơn giữ ghế này đã được hủy vì bạn đã chọn ghế khác.",
+      "seatsUnavailableAfterPayment": "Chúng tôi đã nhận được thanh toán nhưng ghế đã được đặt sau khi hết thời gian giữ. Khoản tiền sẽ được hoàn đầy đủ về phương thức thanh toán ban đầu của bạn.",
+      "showtimeEndedAfterPayment": "Thanh toán được ghi nhận sau khi suất chiếu đã kết thúc. Khoản tiền sẽ được hoàn đầy đủ về phương thức thanh toán ban đầu của bạn.",
+      "showtimeCancelledAfterPayment": "Chúng tôi đã nhận được thanh toán nhưng suất chiếu này đã bị hủy. Khoản tiền sẽ được hoàn đầy đủ về phương thức thanh toán ban đầu của bạn.",
+      "genericCancelled": "Đơn giữ ghế của bạn đã bị hủy và các ghế đang giữ đã được mở lại.",
+      "insufficientFunds": "Thẻ của bạn không đủ số dư. Vui lòng thử phương thức thanh toán khác.",
+      "cardDeclined": "Thẻ của bạn bị ngân hàng từ chối. Vui lòng thử thẻ hoặc phương thức thanh toán khác.",
+      "expiredCard": "Thẻ của bạn đã hết hạn. Vui lòng sử dụng thẻ hoặc phương thức thanh toán khác.",
+      "incorrectCvc": "Mã bảo mật thẻ (CVC) không chính xác. Vui lòng kiểm tra lại thông tin thẻ.",
+      "processingError": "Đã xảy ra lỗi tạm thời khi xử lý thanh toán. Vui lòng thử lại.",
+      "genericPaymentFailed": "Không thể xử lý thanh toán. Vui lòng thử lại hoặc chọn phương thức thanh toán khác."
+    }
   },
   "roomRental": {
     "successToast": "Yêu cầu thuê phòng đã được gửi thành công! Nhân viên của chúng tôi sẽ xem xét yêu cầu trong thời gian sớm nhất.",

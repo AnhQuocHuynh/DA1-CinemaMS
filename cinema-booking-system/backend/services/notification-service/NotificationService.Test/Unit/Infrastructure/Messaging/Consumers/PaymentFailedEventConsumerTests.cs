@@ -82,4 +82,62 @@ public class PaymentFailedEventConsumerTests
                 (long)cmd.Metadata["orderId"] == 303L),
             It.IsAny<CancellationToken>()), Times.Once);
     }
+
+    [Fact]
+    public async Task ProcessMessageAsync_WhenInsufficientFundsCode_ShouldFormatUserFriendlyMessage()
+    {
+        // Arrange
+        var envelope = new EventEnvelope<PaymentFailedPayload>
+        {
+            EventId = Guid.NewGuid(),
+            EventType = "payment.failed",
+            Source = "payment-service",
+            OccurredAt = DateTime.UtcNow,
+            SchemaVersion = 1,
+            Payload = new PaymentFailedPayload("corr-2", 89L, 304L, 66L, "insufficient_funds")
+        };
+
+        // Act
+        await _consumer.ProcessMessageAsync(envelope, CancellationToken.None);
+
+        // Assert
+        _mediatorMock.Verify(m => m.Send(
+            It.Is<SendNotificationCommand>(cmd =>
+                cmd.UserId == 66L &&
+                cmd.Type == NotificationType.PAYMENT_FAILED &&
+                !cmd.Body.Contains("insufficient_funds") &&
+                cmd.Body.Contains("insufficient funds") &&
+                (string)cmd.Metadata["reasonCode"] == "insufficient_funds"),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Theory]
+    [InlineData("Unknown failure")]
+    [InlineData("GATEWAY_INTERNAL_ERROR")]
+    public async Task ProcessMessageAsync_WhenGenericOrUnknownMachineCode_ShouldFormatUserFriendlyMessage(string reasonCode)
+    {
+        // Arrange
+        var envelope = new EventEnvelope<PaymentFailedPayload>
+        {
+            EventId = Guid.NewGuid(),
+            EventType = "payment.failed",
+            Source = "payment-service",
+            OccurredAt = DateTime.UtcNow,
+            SchemaVersion = 1,
+            Payload = new PaymentFailedPayload("corr-3", 90L, 305L, 66L, reasonCode)
+        };
+
+        // Act
+        await _consumer.ProcessMessageAsync(envelope, CancellationToken.None);
+
+        // Assert
+        _mediatorMock.Verify(m => m.Send(
+            It.Is<SendNotificationCommand>(cmd =>
+                cmd.UserId == 66L &&
+                cmd.Type == NotificationType.PAYMENT_FAILED &&
+                !cmd.Body.Contains(reasonCode) &&
+                cmd.Body.Contains("Payment could not be processed") &&
+                (string)cmd.Metadata["reasonCode"] == reasonCode),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
 }

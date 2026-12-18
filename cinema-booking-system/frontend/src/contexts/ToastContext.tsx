@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { CheckCircle2, AlertTriangle, Info, X } from 'lucide-react';
+import i18n from 'i18next';
 import { PushNotificationPayload } from '../types/notification';
+import { formatNotificationBody, formatNotificationTitle } from '../utils/notificationFormat';
 
 type ToastType = 'success' | 'error' | 'info';
 
@@ -79,22 +81,28 @@ export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) =
         toastType = 'error';
       }
 
+      const t = i18n.t.bind(i18n);
       const actionUrl = payload.metadata?.actionUrl;
       const action = actionUrl
         ? {
             label:
               payload.metadata?.actionType === 'ORDER_CONFIRMED'
-                ? 'View Tickets'
+                ? t('notifications.viewTickets', 'View Tickets')
                 : payload.metadata?.actionType === 'PAYMENT_FAILED'
-                ? 'Retry'
-                : 'View Details',
+                ? t('notifications.retry', 'Retry')
+                : t('notifications.viewDetails', 'View Details'),
             onClick: () => {
               window.location.href = actionUrl;
             },
           }
         : undefined;
 
-      addNotificationToast(payload.title, payload.body, toastType, action);
+      addNotificationToast(
+        formatNotificationTitle(payload.title, t),
+        formatNotificationBody(payload.body, t, payload.metadata, payload.type),
+        toastType,
+        action
+      );
     };
 
     window.addEventListener('cinema-push-notification', handlePushEvent);

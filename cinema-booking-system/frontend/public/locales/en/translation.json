@@ -285,6 +285,7 @@
       "CANCELLED": "Cancelled",
       "VALID": "Valid",
       "CHECKED_IN": "Checked In",
+      "EXPIRED": "Expired",
       "USED": "Used"
     },
     "modal": {
@@ -392,7 +393,8 @@
     "qrUnavailable": "QR Unavailable",
     "movieTicket": "MOVIE TICKET",
     "belongsToOrder": "This ticket belongs to Order #{{orderId}}.",
-    "manageOrderRefund": "Manage & Refund Order"
+    "manageOrderRefund": "Manage & Refund Order",
+    "expiredNotice": "This showtime has ended. This ticket is expired and can no longer be used for entry."
   },
   "adminPermissions": {
     "deleteConfirm": "Are you sure you want to delete this user? This action cannot be undone.",
@@ -629,7 +631,7 @@
     "themeDesc": "Choose between light, dark, or system mode."
   },
   "staffDashboard": {
-    "title": "Staff Dashboard 👔",
+    "title": "Staff Dashboard",
     "subtitle": "Manage today's bookings and customer service",
     "newBooking": "New Booking",
     "scanTickets": "Scan Tickets",
@@ -732,10 +734,18 @@
     "checkInSuccess": "Check-in completed.",
     "filterPending": "Pending",
     "filterValidated": "Validated",
+    "filterExpired": "Expired",
     "lookupBtn": "Lookup",
     "noMatches": "No matching bookings found.",
+    "noValidTicketsToCheckIn": "No valid tickets available to check in.",
     "printPdfAction": "Print PDF",
-    "ticketNotFound": "No ticket found matching code {{code}}."
+    "ticketNotFound": "No ticket found matching code {{code}}.",
+    "status": {
+      "pending": "Pending",
+      "validated": "Validated",
+      "expired": "Expired",
+      "cancelled": "Cancelled"
+    }
   },
   "staffQRChecker": {
     "errorCheckIn": "Check-in error",
@@ -841,7 +851,8 @@
   "movieSearch": {
     "back": "Back",
     "title": "Search Results",
-    "showingResults": "Showing {{count}} results for <1>\"{{query}}\"</1>",
+    "showingResults": "Showing {{count}} results for <highlight>\"{{query}}\"</highlight>",
+    "showingAllResults": "Showing {{count}} results for <highlight>{{catalogs}}</highlight>",
     "allCatalogs": "all catalogs",
     "noMatches": "No exact matches found",
     "tryAnother": "Try another keyword like genre, theater, or name.",
@@ -1247,7 +1258,29 @@
     "orderRefunded": "Order Refunded",
     "viewTickets": "View Tickets",
     "retry": "Retry",
-    "viewDetails": "View Details"
+    "viewDetails": "View Details",
+    "titles": {
+      "reservationCancelledForOrder": "Reservation Cancelled for Order #{{orderId}}",
+      "paymentRefundedForOrder": "Payment Refunded for Order #{{orderId}}",
+      "paymentFailedForOrder": "Payment Failed for Order #{{orderId}}",
+      "orderRefundedTitle": "Order #{{orderId}} Refunded"
+    },
+    "reasons": {
+      "pendingOrderTimeout": "We didn't receive payment in time, so your reservation expired and the held seats were released.",
+      "paymentInitiationTimeout": "Payment wasn't started within 10 minutes, so your reservation expired and the held seats were released.",
+      "sessionExpired": "Your seat reservation session has expired. The held seats have been released.",
+      "seatsChanged": "This reservation was cancelled because you selected different seats.",
+      "seatsUnavailableAfterPayment": "Your payment was received, but the seats were taken after your hold timed out. A full refund is being returned to your original payment method.",
+      "showtimeEndedAfterPayment": "Your payment was received after the showtime had already ended. A full refund is being returned to your original payment method.",
+      "showtimeCancelledAfterPayment": "Your payment was received, but this showtime was cancelled. A full refund is being returned to your original payment method.",
+      "genericCancelled": "Your seat reservation was cancelled and any held seats have been released.",
+      "insufficientFunds": "Your card has insufficient funds. Please try another payment method.",
+      "cardDeclined": "Your card was declined by the bank. Please try another card or payment method.",
+      "expiredCard": "Your card has expired. Please use a different card or payment method.",
+      "incorrectCvc": "The card security code (CVC) was incorrect. Please check your card details and try again.",
+      "processingError": "A temporary error occurred while processing your payment. Please try again.",
+      "genericPaymentFailed": "Payment could not be processed. Please try again or choose another payment method."
+    }
   },
   "roomRental": {
     "successToast": "Room rental request submitted successfully! Our staff will review your request shortly.",

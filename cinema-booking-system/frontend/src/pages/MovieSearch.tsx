@@ -51,6 +51,7 @@ export const MovieSearch: React.FC = () => {
   const backendMovies = results?.movies || [];
   const backendEvents = results?.events || [];
   const totalCount = backendMovies.length + backendEvents.length;
+  const trimmedQuery = query.trim();
 
   return (
     <div className="min-h-screen bg-surface text-on-surface">
@@ -58,7 +59,7 @@ export const MovieSearch: React.FC = () => {
         <div className="max-w-[1280px] mx-auto h-16 px-4 sm:px-6 flex items-center justify-between gap-3">
           <Link to="/" className="font-black tracking-tight text-lg truncate">CinemaArchitect</Link>
           <Link to="/" className="inline-flex items-center gap-2 min-h-[44px] px-2 -mr-2 text-sm text-on-surface-variant hover:text-on-surface shrink-0">
-            <ArrowLeft size={16} /> {t('movieSearch.back', 'Quay lại')}
+            <ArrowLeft size={16} /> {t('movieSearch.back', 'Back')}
           </Link>
         </div>
       </header>
@@ -94,9 +95,29 @@ export const MovieSearch: React.FC = () => {
           <div>
             <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight">{t('movieSearch.title', 'Search Results')}</h1>
             <p className="text-sm text-on-surface-variant mt-1">
-              <Trans i18nKey="movieSearch.showingResults" count={totalCount}>
-                Showing {{count: totalCount}} results for <span className="font-semibold text-primary">"{query || t('movieSearch.allCatalogs', 'all catalogs')}"</span>
-              </Trans>
+              {trimmedQuery ? (
+                <Trans
+                  i18nKey="movieSearch.showingResults"
+                  count={totalCount}
+                  values={{ count: totalCount, query: trimmedQuery }}
+                  defaults='Showing {{count}} results for <highlight>"{{query}}"</highlight>'
+                  components={{
+                    highlight: <span className="font-semibold text-primary" />,
+                    '1': <span className="font-semibold text-primary" />,
+                  }}
+                />
+              ) : (
+                <Trans
+                  i18nKey="movieSearch.showingAllResults"
+                  count={totalCount}
+                  values={{ count: totalCount, catalogs: t('movieSearch.allCatalogs', 'all catalogs') }}
+                  defaults="Showing {{count}} results for <highlight>{{catalogs}}</highlight>"
+                  components={{
+                    highlight: <span className="font-semibold text-primary" />,
+                    '1': <span className="font-semibold text-primary" />,
+                  }}
+                />
+              )}
             </p>
           </div>
           <div className="grid grid-cols-1 sm:flex sm:flex-wrap gap-3 w-full sm:w-auto">
@@ -188,7 +209,7 @@ export const MovieSearch: React.FC = () => {
                           <span className="text-xs font-semibold text-on-surface-variant">{movie.ageRating}</span>
                           <RatingBadge type="movie" id={movie.id} />
                           <Link to={`/movies/${movie.id}`} className="text-sm font-semibold text-primary hover:underline min-h-[36px] inline-flex items-center">
-                            {t('movieSearch.detailsBook', 'Chi tiết & Đặt vé')}
+                            {t('movieSearch.detailsBook', 'Details & Book')}
                           </Link>
                         </div>
                       </div>
@@ -237,7 +258,7 @@ export const MovieSearch: React.FC = () => {
                             <span>{event.venue}</span>
                           </div>
                           <div className="pt-2 flex flex-wrap items-center justify-between gap-2">
-                            <span className="text-xs font-semibold text-on-surface-variant">{t('movieSearch.specialEvent', 'Sự kiện đặc biệt')}</span>
+                            <span className="text-xs font-semibold text-on-surface-variant">{t('movieSearch.specialEvent', 'Special Event')}</span>
                             <RatingBadge type="event" id={event.id} />
                             <Link to={`/events/${event.id}`} className="text-sm font-semibold text-amber-600 hover:underline min-h-[36px] inline-flex items-center">
                               {t('movieSearch.viewDetails', 'View Details')}
