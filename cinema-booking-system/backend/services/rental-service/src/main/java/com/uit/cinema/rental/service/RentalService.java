@@ -49,6 +49,7 @@ public class RentalService {
     private final RentalRules rules;
     private final RentalNotifier notifier;
     private final RentalClients.UserSummaryClient userSummaries;
+    private final boolean directOnlineConfirmEnabled;
 
     public RentalService(
         RoomRentalRepository rentals,
@@ -60,7 +61,21 @@ public class RentalService {
         RentalRules rules,
         RentalNotifier notifier
     ) {
-        this(rentals, rates, rooms, movies, showtimes, clock, rules, notifier, userIds -> Map.of());
+        this(rentals, rates, rooms, movies, showtimes, clock, rules, notifier, userIds -> Map.of(), true);
+    }
+
+    public RentalService(
+        RoomRentalRepository rentals,
+        RentalRoomRateRepository rates,
+        RentalClients.FacilityRoomClient rooms,
+        RentalClients.MovieClient movies,
+        RentalClients.ShowtimeSlotClient showtimes,
+        Clock clock,
+        RentalRules rules,
+        RentalNotifier notifier,
+        RentalClients.UserSummaryClient userSummaries
+    ) {
+        this(rentals, rates, rooms, movies, showtimes, clock, rules, notifier, userSummaries, true);
     }
 
     @Autowired
@@ -73,7 +88,8 @@ public class RentalService {
         Clock clock,
         RentalRules rules,
         RentalNotifier notifier,
-        RentalClients.UserSummaryClient userSummaries
+        RentalClients.UserSummaryClient userSummaries,
+        @org.springframework.beans.factory.annotation.Value("${app.rental.direct-online-confirm-enabled:true}") boolean directOnlineConfirmEnabled
     ) {
         this.rentals = rentals;
         this.rates = rates;
@@ -84,6 +100,7 @@ public class RentalService {
         this.rules = rules;
         this.notifier = notifier;
         this.userSummaries = userSummaries;
+        this.directOnlineConfirmEnabled = directOnlineConfirmEnabled;
     }
 
     public RentalModels.Quote quote(RentalModels.Window window) {
@@ -161,7 +178,7 @@ public class RentalService {
 
     @Transactional
     public RentalModels.Report report(RentalModels.Actor actor, LocalDateTime from, LocalDateTime to) {
-        if (actor == null || !(actor.admin() || ("STAFF".equals(actor.realmRole()) && actor.cinemaIds() != null && !actor.cinemaIds().isEmpty()))) {
+        if (actor == null || !(actor.admin() || (actor.staff() && actor.cinemaId() != null))) {
             throw forbidden();
         }
         List<RoomRental> rows = filtered(actor, null, null, null, from, to);
@@ -270,11 +287,18 @@ public class RentalService {
     @Transactional
     public RentalModels.RentalView confirmOnlinePayment(Long id, String paymentMethod, RentalModels.Actor actor) {
         RoomRental rental = loadFresh(id);
-        if (actor == null || !(actor.userId().equals(rental.getUserId()) || actor.admin() || actor.staffOf(rental.getCinemaId()))) {
+        if (actor == null || !(actor.userId().equals(rental.getUserId()) || actor.canManage(rental.getCinemaId()))) {
             throw forbidden();
         }
+        if (!directOnlineConfirmEnabled && !actor.canManage(rental.getCinemaId())) {
+            throw new CustomException(
+                "Direct online payment confirmation is disabled; payment must be confirmed via payment service",
+                HttpStatus.FORBIDDEN,
+                "DIRECT_ONLINE_CONFIRM_DISABLED"
+            );
+        }
         String method = normalizeMethod(paymentMethod != null && !paymentMethod.isBlank() ? paymentMethod : rental.getPaymentMethod());
-        if ("CASH".equals(method) && !(actor.admin() || actor.staffOf(rental.getCinemaId()))) {
+        if ("CASH".equals(method) && !actor.canManage(rental.getCinemaId())) {
             throw new CustomException(
                 "Cash payment can only be confirmed at the cinema counter",
                 HttpStatus.FORBIDDEN,

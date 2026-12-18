@@ -16,12 +16,19 @@ public class HttpRentalNotifier implements RentalNotifier {
     private static final Logger log = LoggerFactory.getLogger(HttpRentalNotifier.class);
 
     private final RestClient notifications;
+    private final String createPath;
 
     public HttpRentalNotifier(
         RestClient.Builder builder,
-        @Value("${services.notification.url}") String notificationUrl
+        @Value("${services.notification.url}") String notificationUrl,
+        @Value("${services.notification.create-path:/api/notifications}") String createPath,
+        @Value("${app.internal-token}") String internalToken
     ) {
-        this.notifications = builder.clone().baseUrl(notificationUrl).build();
+        this.notifications = builder.clone()
+            .baseUrl(notificationUrl)
+            .defaultHeader("X-Internal-Token", internalToken)
+            .build();
+        this.createPath = createPath;
     }
 
     @Override
@@ -35,7 +42,7 @@ public class HttpRentalNotifier implements RentalNotifier {
             payload.put("body", body);
             payload.put("metadata", Map.of("rentalId", rentalId == null ? 0 : rentalId));
             notifications.post()
-                .uri("/api/notifications")
+                .uri(createPath)
                 .body(payload)
                 .retrieve()
                 .toBodilessEntity();

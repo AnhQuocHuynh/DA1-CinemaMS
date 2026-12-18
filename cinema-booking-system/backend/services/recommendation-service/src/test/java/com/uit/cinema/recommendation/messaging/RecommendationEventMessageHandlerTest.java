@@ -99,6 +99,38 @@ class RecommendationEventMessageHandlerTest {
         assertThat(counter("duplicate")).isEqualTo(1);
     }
 
+    @Test
+    void nonProjectedBookingEvents_areIgnoredWithoutDeadLettering() {
+        String created = """
+            {
+              "eventId": "550e8400-e29b-41d4-a716-446655440099",
+              "eventType": "order.created",
+              "occurredAt": "2026-12-13T10:00:00Z",
+              "schemaVersion": 1,
+              "source": "booking-service",
+              "payload": { "orderId": 999 }
+            }
+            """;
+        String cancelled = """
+            {
+              "eventId": "550e8400-e29b-41d4-a716-446655440100",
+              "eventType": "order.cancelled",
+              "occurredAt": "2026-12-13T10:05:00Z",
+              "schemaVersion": 1,
+              "source": "booking-service",
+              "payload": { "orderId": 999 }
+            }
+            """;
+
+        handler.consumeBookingEvent(created);
+        handler.consumeBookingEvent(cancelled);
+
+        verifyNoInteractions(projectionStore);
+        verifyNoInteractions(userRatingService);
+        assertThat(counter("ignored")).isEqualTo(2);
+        assertThat(counter("rejected")).isEqualTo(0);
+    }
+
     private double counter(String outcome) {
         return meterRegistry.get("cinema.recommendation.events").tag("outcome", outcome).counter().count();
     }

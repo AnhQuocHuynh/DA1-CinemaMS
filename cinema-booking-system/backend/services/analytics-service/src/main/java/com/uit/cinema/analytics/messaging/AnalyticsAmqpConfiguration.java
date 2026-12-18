@@ -70,11 +70,19 @@ public class AnalyticsAmqpConfiguration {
     }
 
     @Bean
-    Binding analyticsOrderEventsBinding(
+    Binding analyticsOrderPaidEventsBinding(
         @Qualifier("analyticsBookingQueue") Queue analyticsBookingQueue,
         @Qualifier("analyticsBookingEventsExchange") TopicExchange analyticsBookingEventsExchange
     ) {
-        return BindingBuilder.bind(analyticsBookingQueue).to(analyticsBookingEventsExchange).with("order.*");
+        return BindingBuilder.bind(analyticsBookingQueue).to(analyticsBookingEventsExchange).with("order.paid");
+    }
+
+    @Bean
+    Binding analyticsOrderRefundedEventsBinding(
+        @Qualifier("analyticsBookingQueue") Queue analyticsBookingQueue,
+        @Qualifier("analyticsBookingEventsExchange") TopicExchange analyticsBookingEventsExchange
+    ) {
+        return BindingBuilder.bind(analyticsBookingQueue).to(analyticsBookingEventsExchange).with("order.refunded");
     }
 
     @Bean

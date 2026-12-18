@@ -17,22 +17,25 @@ import java.util.Map;
 public class HttpPaymentService {
 
     private final RestClient restClient;
+    private final String refundPath;
 
     public HttpPaymentService(
         RestClient.Builder builder,
         @Value("${services.payment.url:http://localhost:5003}") String paymentBaseUrl,
+        @Value("${services.payment.refund-path:/api/payments/order/{orderId}/refund}") String refundPath,
         @Value("${app.internal-token}") String internalToken
     ) {
         this.restClient = builder
             .baseUrl(paymentBaseUrl)
             .defaultHeader("X-Internal-Token", internalToken)
             .build();
+        this.refundPath = refundPath;
     }
 
     public void executeOrderRefund(Long orderId, BigDecimal amount, String reason) {
         try {
             restClient.post()
-                .uri("/api/payments/order/{orderId}/refund", orderId)
+                .uri(refundPath, orderId)
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(Map.of(
                     "amount", amount,

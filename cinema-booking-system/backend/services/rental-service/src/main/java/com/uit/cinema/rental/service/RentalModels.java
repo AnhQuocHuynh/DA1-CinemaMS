@@ -12,13 +12,21 @@ public final class RentalModels {
     private RentalModels() {
     }
 
-    public record Actor(Long userId, String realmRole, List<Long> cinemaIds) {
+    public record Actor(Long userId, String realmRole, Long cinemaId) {
         public boolean admin() {
-            return "ADMIN".equals(realmRole);
+            return "ADMIN".equalsIgnoreCase(realmRole);
         }
 
-        public boolean staffOf(Long cinemaId) {
-            return "STAFF".equals(realmRole) && cinemaIds != null && cinemaIds.contains(cinemaId);
+        public boolean staff() {
+            return "STAFF".equalsIgnoreCase(realmRole);
+        }
+
+        public boolean staffOf(Long targetCinemaId) {
+            return staff() && cinemaId != null && cinemaId.equals(targetCinemaId);
+        }
+
+        public boolean canManage(Long targetCinemaId) {
+            return admin() || staffOf(targetCinemaId);
         }
     }
 
