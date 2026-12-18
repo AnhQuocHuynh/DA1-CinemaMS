@@ -22,7 +22,6 @@ public class HttpRentalClients implements
     RentalClients.FacilityRoomClient,
     RentalClients.MovieClient,
     RentalClients.ShowtimeSlotClient,
-    RentalClients.CinemaScopeClient,
     RentalClients.UserSummaryClient {
 
     private final RestClient facility;
@@ -133,26 +132,6 @@ public class HttpRentalClients implements
     }
 
     @Override
-    public RentalClients.CinemaScope scopeOf(Long userId) {
-        try {
-            ApiResponse<ScopePayload> response = identity.get()
-                .uri("/internal/users/{id}/cinema-scope", userId)
-                .retrieve()
-                .body(new ParameterizedTypeReference<>() {});
-            if (response == null || response.getData() == null || response.getData().realmRole == null) {
-                throw new CustomException("Identity is unavailable", HttpStatus.SERVICE_UNAVAILABLE, "IDENTITY_UNAVAILABLE");
-            }
-            ScopePayload scope = response.getData();
-            List<Long> cinemas = scope.cinemaIds == null ? List.of() : scope.cinemaIds;
-            return new RentalClients.CinemaScope(scope.realmRole, cinemas);
-        } catch (CustomException ex) {
-            throw ex;
-        } catch (RestClientException ex) {
-            throw new CustomException("Identity is unavailable", HttpStatus.SERVICE_UNAVAILABLE, "IDENTITY_UNAVAILABLE");
-        }
-    }
-
-    @Override
     public Map<Long, RentalClients.UserSummary> getUsersByIds(Collection<Long> userIds) {
         if (userIds == null || userIds.isEmpty()) {
             return Map.of();
@@ -200,12 +179,6 @@ public class HttpRentalClients implements
         public Long id;
         public Integer durationMinutes;
         public boolean active;
-    }
-
-    @com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
-    private static final class ScopePayload {
-        public String realmRole;
-        public List<Long> cinemaIds;
     }
 
     @com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
