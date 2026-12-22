@@ -30,7 +30,9 @@ public class GetRefundsByPaymentQueryHandler : IRequestHandler<GetRefundsByPayme
             r.Reason,
             r.Status,
             r.ProcessedAt,
-            r.CreatedAt
+            r.CreatedAt,
+            r.GatewayRefundId,
+            r.IdempotencyKey
         ));
     }
 }

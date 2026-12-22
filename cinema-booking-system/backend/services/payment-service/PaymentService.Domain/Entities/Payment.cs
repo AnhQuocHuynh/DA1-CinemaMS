@@ -106,7 +106,7 @@ public class Payment
         .Where(r => r.Status == RefundStatus.APPROVED || r.Status == RefundStatus.PROCESSED)
         .Sum(r => r.Amount);
 
-    public Refund AddRefund(decimal amount, string reason)
+    public Refund AddRefund(decimal amount, string reason, string? idempotencyKey = null)
     {
         if (amount <= 0)
             throw new InvalidOperationException("Refund amount must be greater than zero.");
@@ -117,7 +117,7 @@ public class Payment
         if (GetCommittedRefundAmount() + amount > Amount)
             throw new InvalidOperationException("Refund amount exceeds remaining refundable payment amount.");
 
-        var refund = new Refund(Id, amount, reason);
+        var refund = new Refund(Id, amount, reason, idempotencyKey);
         _refunds.Add(refund);
 
         UpdatedAt = DateTime.UtcNow;
