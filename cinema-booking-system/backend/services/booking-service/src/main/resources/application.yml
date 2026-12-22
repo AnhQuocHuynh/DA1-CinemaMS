@@ -56,6 +56,7 @@ services:
     url: ${SHOWTIME_SERVICE_URL:http://localhost:8082}
   payment:
     url: ${PAYMENT_SERVICE_URL:http://localhost:5003}
+    refund-path: ${PAYMENT_REFUND_PATH:/internal/payments/order/{orderId}/refund}
 
 outbox:
   dispatcher:
@@ -75,6 +76,8 @@ booking:
     pending-cleanup-enabled: ${BOOKING_ORDER_PENDING_CLEANUP_ENABLED:true}
     pending-cleanup-interval-ms: ${BOOKING_ORDER_PENDING_CLEANUP_INTERVAL_MS:300000}
     pending-cleanup-minutes: ${BOOKING_ORDER_PENDING_CLEANUP_MINUTES:45}
+  direct-http-pay:
+    enabled: ${BOOKING_DIRECT_HTTP_PAY_ENABLED:false}
   messaging:
     payment-events:
       enabled: ${BOOKING_PAYMENT_EVENTS_ENABLED:false}

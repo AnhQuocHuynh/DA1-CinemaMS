@@ -70,11 +70,19 @@ public class RecommendationAmqpConfiguration {
     }
 
     @Bean
-    Binding recommendationOrderEventsBinding(
+    Binding recommendationOrderPaidEventsBinding(
         @Qualifier("recommendationBookingQueue") Queue recommendationBookingQueue,
         @Qualifier("recommendationBookingEventsExchange") TopicExchange recommendationBookingEventsExchange
     ) {
-        return BindingBuilder.bind(recommendationBookingQueue).to(recommendationBookingEventsExchange).with("order.*");
+        return BindingBuilder.bind(recommendationBookingQueue).to(recommendationBookingEventsExchange).with("order.paid");
+    }
+
+    @Bean
+    Binding recommendationOrderRefundedEventsBinding(
+        @Qualifier("recommendationBookingQueue") Queue recommendationBookingQueue,
+        @Qualifier("recommendationBookingEventsExchange") TopicExchange recommendationBookingEventsExchange
+    ) {
+        return BindingBuilder.bind(recommendationBookingQueue).to(recommendationBookingEventsExchange).with("order.refunded");
     }
 
     @Bean

@@ -4,14 +4,15 @@ This folder is the microservice stack. `../backend_legacy` remains the rollback 
 
 ## Current Status
 
-- `services/catalog-service` owns catalog data: movies, genres, events, and catalog search.
-- `services/facility-service` is the ASP.NET cinema, room, and seat-template service on port `5002`, database `facility_db`. It is not a Spring Boot module. Contract changes belong to the ASP.NET owner; see `../docs/architecture.md`.
-- `services/showtime-service` owns showtimes, showtime seats, seat holds, and seat reservation state transitions.
-- `services/booking-service` owns orders, payments, tickets, vouchers, and reviews.
-- `services/analytics-service` maintains a PostgreSQL dashboard read model through durable, idempotent RabbitMQ projections.
-- `services/recommendation-service` serves Neo4j-backed popular, similar, personalized, and hybrid recommendations, with durable event projections and a safe disabled-graph fallback.
-- `identity-service` (port `5001`), `payment-service` (port `5003`), `notification-service` (port `5004`, MongoDB), and `api-gateway` (port `5000`) are ASP.NET services in this tree. Payment publishes camelCase envelopes to `payment.events`. Notification sends email and exposes a SignalR hub; SMS only logs.
-- `rental-service` has no source on this branch.
+- `services/catalog-service` (`:8081`) owns catalog data: movies, genres, events, Gemini AI summaries, IMDb sync/bulk import, and ranked diacritic-insensitive content search (`GET /api/catalog/search`).
+- `services/facility-service` (`:5002`, DB `facility_db`) is the ASP.NET cinema, room, and seat-template service. Contract changes belong to the ASP.NET owner; see `../docs/architecture.md`.
+- `services/showtime-service` (`:8082`) owns showtimes, showtime seats, Redis 10m seat holds (with zombie-hold self-healing and fallback confirmation), and rental overlap guards.
+- `services/booking-service` (`:8083`) owns orders, tickets, vouchers, reviews (with Gemini AI review insights), staff counter booking/dashboard (`/api/staff/**` with `X-Cinema-Id` isolation), payment event consumers, and async `order.cancelled` compensation. Direct `POST /api/orders/{id}/pay` is disabled for customers by default (`BOOKING_DIRECT_HTTP_PAY_ENABLED=false`).
+- `services/analytics-service` (`:8084`) maintains a PostgreSQL dashboard read model through durable, idempotent RabbitMQ projections (`order.paid`, `order.refunded`, `movie.*`).
+- `services/recommendation-service` (`:8085`) serves Neo4j-backed popular, similar, personalized, and hybrid recommendations plus PostgreSQL `user_ratings` uncertainty Top-K (`cinema_recommendation_db`).
+- `services/rental-service` (`:8086`, DB `cinema_rental_db`) owns private room rental quotes, requests, approval/rejection (zero-hop `X-Cinema-Id` staff scoping), payment confirmation, cancellation, room rates, and reports.
+- `identity-service` (`:5001`), `payment-service` (`:5003`), `notification-service` (`:5004`, MongoDB), and `api-gateway` (`:5000`) are ASP.NET services in this tree.
+- `services/ai-chatbot-service` (`:5005` → `:8000`, DB `ai_chatbot_db` with `pgvector 0.8.1`) is the Python 3.12 FastAPI CineBot RAG service.
 - Spring `CINEMA_SECURITY_JWT_ENABLED` still defaults to `false` in Compose. The gateway validates Keycloak tokens.
 - `../backend_legacy` remains the rollback source. Traffic has not been cut over.
 

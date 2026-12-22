@@ -36,6 +36,7 @@ class AnalyticsEventProjectionServiceTest {
         jdbcTemplate.update("DELETE FROM analytics_processed_events");
         jdbcTemplate.update("DELETE FROM analytics_orders");
         jdbcTemplate.update("DELETE FROM analytics_contents");
+        jdbcTemplate.update("DELETE FROM analytics_users");
     }
 
     @Test
@@ -68,6 +69,9 @@ class AnalyticsEventProjectionServiceTest {
         )).isEqualByComparingTo("405000.00");
         assertThat(jdbcTemplate.queryForObject(
             "SELECT COUNT(*) FROM analytics_processed_events", Integer.class
+        )).isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject(
+            "SELECT COUNT(*) FROM analytics_users WHERE user_id = 42 AND active = TRUE", Integer.class
         )).isEqualTo(1);
     }
 

@@ -41,13 +41,36 @@ public class CatalogServiceImpl implements CatalogService {
         String normalizedStatus = MovieAvailability.normalizeFilter(status);
 
         Pageable pageable = PageRequest.of(page, size, Sort.by("id").ascending());
+        LocalDate today = LocalDate.now();
 
         // Lọc Phim
-        Page<Movie> moviePage = movieRepository.searchMovies(
-                cleanKeyword, genreId, fromDate, toDate, normalizedStatus, LocalDate.now(), pageable);
-        List<MovieResponse> movies = moviePage.getContent().stream()
-                .map(movieMapper::toResponse)
-                .collect(Collectors.toList());
+        List<MovieResponse> movies;
+        int movieTotalPages;
+        long movieTotalElements;
+        if (cleanKeyword == null) {
+            Page<Movie> moviePage = movieRepository.searchMovies(
+                    null, genreId, fromDate, toDate, normalizedStatus, today, pageable);
+            movies = moviePage.getContent().stream()
+                    .map(movieMapper::toResponse)
+                    .collect(Collectors.toList());
+            movieTotalPages = moviePage.getTotalPages();
+            movieTotalElements = moviePage.getTotalElements();
+        } else {
+            List<Movie> candidates = movieRepository.findActiveMoviesForContentSearch(
+                    genreId, fromDate, toDate, normalizedStatus, today);
+            Page<CatalogContentSearchSupport.RankedMovie> rankedPage =
+                    CatalogContentSearchSupport.rankAndPage(candidates, cleanKeyword, pageable);
+            movies = rankedPage.getContent().stream()
+                    .map(ranked -> {
+                        MovieResponse response = movieMapper.toResponse(ranked.movie());
+                        response.setMatchedIn(ranked.matchedIn());
+                        response.setSnippet(ranked.snippet());
+                        return response;
+                    })
+                    .collect(Collectors.toList());
+            movieTotalPages = rankedPage.getTotalPages();
+            movieTotalElements = rankedPage.getTotalElements();
+        }
 
         // Lọc Sự kiện
         LocalDateTime eventStart = fromDate != null ? fromDate.atStartOfDay() : null;
@@ -62,9 +85,9 @@ public class CatalogServiceImpl implements CatalogService {
         return CatalogSearchResponse.builder()
                 .movies(movies)
                 .events(events)
-                .movieTotalPages(moviePage.getTotalPages())
+                .movieTotalPages(movieTotalPages)
                 .eventTotalPages(eventPage.getTotalPages())
-                .movieTotalElements(moviePage.getTotalElements())
+                .movieTotalElements(movieTotalElements)
                 .eventTotalElements(eventPage.getTotalElements())
                 .build();
     }

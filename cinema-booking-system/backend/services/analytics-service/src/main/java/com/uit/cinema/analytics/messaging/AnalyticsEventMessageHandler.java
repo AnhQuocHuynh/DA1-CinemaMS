@@ -27,10 +27,18 @@ public class AnalyticsEventMessageHandler {
         "movie.deleted"
     );
 
+    private static final Set<String> IGNORED_BOOKING_EVENT_TYPES = Set.of(
+        "order.created",
+        "order.cancelled",
+        "loyalty.points.earned",
+        "review.created"
+    );
+
     private final ObjectMapper objectMapper;
     private final AnalyticsEventProjectionService projectionService;
     private final Counter projectedCounter;
     private final Counter duplicateCounter;
+    private final Counter ignoredCounter;
     private final Counter rejectedCounter;
 
     public AnalyticsEventMessageHandler(
@@ -42,6 +50,7 @@ public class AnalyticsEventMessageHandler {
         this.projectionService = projectionService;
         this.projectedCounter = meterRegistry.counter("cinema.analytics.events", "outcome", "projected");
         this.duplicateCounter = meterRegistry.counter("cinema.analytics.events", "outcome", "duplicate");
+        this.ignoredCounter = meterRegistry.counter("cinema.analytics.events", "outcome", "ignored");
         this.rejectedCounter = meterRegistry.counter("cinema.analytics.events", "outcome", "rejected");
     }
 
@@ -57,7 +66,10 @@ public class AnalyticsEventMessageHandler {
 
     void consume(String message, String expectedSource) {
         JsonNode envelope = readEnvelope(message);
-        validateEnvelope(envelope, expectedSource);
+        if (!validateEnvelope(envelope, expectedSource)) {
+            ignoredCounter.increment();
+            return;
+        }
         if (projectionService.project(envelope)) {
             projectedCounter.increment();
         } else {
@@ -77,7 +89,7 @@ public class AnalyticsEventMessageHandler {
         }
     }
 
-    private void validateEnvelope(JsonNode envelope, String expectedSource) {
+    private boolean validateEnvelope(JsonNode envelope, String expectedSource) {
         int schemaVersion = envelope.path("schemaVersion").asInt(-1);
         if (schemaVersion != 1) {
             throw rejected("Unsupported event schema version: " + schemaVersion, null);
@@ -87,9 +99,13 @@ public class AnalyticsEventMessageHandler {
             throw rejected("Unexpected event source: " + source, null);
         }
         String eventType = envelope.path("eventType").asText();
+        if ("booking-service".equals(expectedSource) && IGNORED_BOOKING_EVENT_TYPES.contains(eventType)) {
+            return false;
+        }
         if (!SUPPORTED_EVENT_TYPES.contains(eventType)) {
             throw rejected("Unsupported analytics event type: " + eventType, null);
         }
+        return true;
     }
 
     private IllegalArgumentException rejected(String message, Exception cause) {

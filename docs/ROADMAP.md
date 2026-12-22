@@ -1,16 +1,13 @@
 # Development Roadmap
 
-Updated: 2026-10-11. Branch under inspection: `refactor-compose-single-postgres`.
+Updated: 2026-12-13. Branch: `dev`.
 
-This file is the plan for features still in development. It is not a claim that
-the work is implemented. Current behavior stays in `CURRENT_STATE.md`.
+Status of instructor feedback items from 2026-10-11:
 
-Instructor feedback added on 2026-10-11:
-
-1. Search by movie content.
-2. Private room-rental flow. The backend already exists on `feature/room-rental`.
-3. A report that describes and analyzes the supplementary features.
-4. A responsive layout that works on mobile.
+1. **Search by movie content** — ✅ **Implemented in `catalog-service`** (2026-12-13: Vietnamese diacritic-folding, order-independent multi-token ranking `title` > `description` > `genre`, `matchedIn` + `snippet`, protected by `CatalogServiceImplTest`). Frontend `Home.tsx` mock removal & `MovieSearch.tsx` snippet badge remain optional polish.
+2. **Private room-rental flow** — ✅ **Implemented** (`rental-service :8086`, `cinema_rental_db`, Gateway routes, Showtime overlap guard, zero-hop `X-Cinema-Id` scoping, Customer/Staff/Admin UI). Online payment saga wiring awaits ASP.NET Track B.
+3. **Supplementary-feature analysis report** — ✅ **Written** at `docs/SUPPLEMENTARY_FEATURES_REPORT.md` (2026-12-13), and admin rental report screen is live at `/admin/rentals`.
+4. **Responsive mobile layout** — ✅ **Implemented** on `dev` (PWA manifest, `MobileBottomNav`, responsive booking/seat map/checkout/staff/admin drawer).
 
 ## Order
 
