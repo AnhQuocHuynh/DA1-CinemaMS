@@ -331,7 +331,8 @@ public class PaymentStateMachine : MassTransitStateMachine<PaymentSagaState>
         try
         {
             var gateway = gatewayFactory.GetGateway(method);
-            var refundResult = await gateway.RefundAsync(msg.TransactionId, ctx.Saga.Amount, ctx.Saga.Currency);
+            var idempotencyKey = $"late-expired-refund:{ctx.Saga.OrderId}:{msg.TransactionId}";
+            var refundResult = await gateway.RefundAsync(msg.TransactionId, ctx.Saga.Amount, ctx.Saga.Currency, idempotencyKey);
             if (refundResult.IsSuccess)
             {
                 _logger.LogInformation(
