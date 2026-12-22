@@ -107,6 +107,7 @@ public static class DependencyInjection
 
         // --- Background Workers ---
         services.AddHostedService<PaymentSlotExpirationWorker>();
+        services.AddHostedService<RefundRecoveryWorker>();
 
         return services;
     }
