@@ -49,7 +49,12 @@
     "screen": "SCREEN",
     "realtimeLive": "Live updates",
     "seatsTakenRealtime": "Seats {{seats}} were just taken by another customer.",
-    "seatsExpiredRealtime": "Your hold on seats {{seats}} has expired."
+    "seatsExpiredRealtime": "Your hold on seats {{seats}} has expired.",
+    "recoveredHoldTitle": "Unfinished Seat Hold Found",
+    "recoveredHoldDesc": "You still have held seats ({{seats}}) for this showtime. Would you like to keep them or discard and release them?",
+    "keepSeats": "Keep Seats",
+    "discardSeats": "Discard & Release",
+    "releasingSeats": "Releasing..."
   },
   "movieDetails": {
     "error": {

@@ -132,4 +132,49 @@ describe('reconcileFetchedSeatMap', () => {
     expect(result.expiredSeats.map((s) => s.numericId)).toEqual([1]);
     expect(result.lostSeats).toEqual([]);
   });
+
+  it('does not falsely mark own held seats as lost when currentUserId is a non-numeric Keycloak UUID', () => {
+    const ownSelected = makeSeat(1, 'selected');
+    const uuid = '550e8400-e29b-41d4-a716-446655440000';
+
+    const realtimeResult = applyRealtimeSeatPatch(
+      makeMap([ownSelected]),
+      [ownSelected],
+      {
+        showtimeId: 10,
+        eventType: 'HELD',
+        seats: [{ seatId: 1, status: 'holding', heldByUserId: 7, holdTtlSeconds: 500 }],
+      },
+      uuid
+    );
+    expect(realtimeResult.lostSeats).toEqual([]);
+    expect(realtimeResult.nextSeatMap.rows[0].seats[0].status).toBe('available');
+
+    const fetchResult = reconcileFetchedSeatMap(
+      makeMap([makeSeat(1, 'holding', false, 7, 450)]),
+      [ownSelected],
+      uuid,
+      true
+    );
+    expect(fetchResult.lostSeats).toEqual([]);
+    expect(fetchResult.maxRemainingTtlSeconds).toBe(450);
+    expect(fetchResult.nextSeatMap.rows[0].seats[0].status).toBe('available');
+  });
+
+  it('returns recoveredHeldSeats and max TTL for dangling holds owned by currentUserId when selectedSeats is empty', () => {
+    const fetchedMap = makeMap([
+      makeSeat(1, 'holding', false, 7, 320),
+      makeSeat(2, 'holding', false, 7, 480),
+      makeSeat(3, 'holding', false, 99, 550),
+      makeSeat(4, 'available'),
+      makeSeat(5, 'holding', true, 7, 600),
+    ]);
+
+    const result = reconcileFetchedSeatMap(fetchedMap, [], 7, false);
+
+    expect(result.recoveredHeldSeats.map((s) => s.numericId)).toEqual([1, 2]);
+    expect(result.recoveredMaxTtlSeconds).toBe(480);
+    expect(result.lostSeats).toEqual([]);
+    expect(result.expiredSeats).toEqual([]);
+  });
 });

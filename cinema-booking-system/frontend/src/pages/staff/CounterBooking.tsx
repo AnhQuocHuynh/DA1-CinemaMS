@@ -48,9 +48,16 @@ export const CounterBooking: React.FC = () => {
   const [loadedShowtimeId, setLoadedShowtimeId] = useState<number | null>(null);
   const [togglingSeatId, setTogglingSeatId] = useState<number | null>(null);
   const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(null);
+  const [recoveredHeldSeats, setRecoveredHeldSeats] = useState<Seat[]>([]);
+  const [isDiscardingRecovered, setIsDiscardingRecovered] = useState(false);
 
   const selectedSeatsRef = useRef<Seat[]>([]);
   const loadedShowtimeIdRef = useRef<number | null>(null);
+  const lastNumericUserIdRef = useRef<number | null>(
+    currentUserId != null && Number.isFinite(Number(currentUserId)) && Number(currentUserId) > 0
+      ? Number(currentUserId)
+      : null
+  );
 
   useEffect(() => {
     selectedSeatsRef.current = selectedSeats;
@@ -101,6 +108,7 @@ export const CounterBooking: React.FC = () => {
         }
 
         setSeatMap(reconciled.nextSeatMap);
+        setRecoveredHeldSeats(reconciled.recoveredHeldSeats);
         setLastSyncedAt(new Date());
       } catch {
         if (!silent) {
@@ -131,6 +139,18 @@ export const CounterBooking: React.FC = () => {
         expiredSeats = result.expiredSeats;
         return result.nextSeatMap;
       });
+      if (detail.seats && detail.seats.length > 0) {
+        const releasedOrSoldIds = new Set(
+          detail.seats
+            .filter((s) => s.status !== 'holding')
+            .map((s) => Number(s.seatId))
+        );
+        if (releasedOrSoldIds.size > 0) {
+          setRecoveredHeldSeats((prev) =>
+            prev.length === 0 ? prev : prev.filter((s) => !releasedOrSoldIds.has(Number(s.numericId)))
+          );
+        }
+      }
       setLastSyncedAt(new Date());
 
       const deselected = [...removedSeats, ...expiredSeats];
@@ -168,6 +188,41 @@ export const CounterBooking: React.FC = () => {
     }, 30000);
     return () => clearInterval(intervalId);
   }, [loadedShowtimeId, isSignalRConnected, refreshSeatMap]);
+
+  useEffect(() => {
+    const parsed = currentUserId != null && currentUserId !== '' ? Number(currentUserId) : NaN;
+    const numericId = Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+    if (loadedShowtimeId === null || numericId == null || lastNumericUserIdRef.current === numericId) return;
+    lastNumericUserIdRef.current = numericId;
+    void refreshSeatMap(loadedShowtimeId, true);
+  }, [loadedShowtimeId, currentUserId, refreshSeatMap]);
+
+  useEffect(() => {
+    if (loadedShowtimeId === null || selectedSeats.length === 0) return;
+
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+
+    const handlePageHide = () => {
+      const targetShowtimeId = loadedShowtimeIdRef.current;
+      const seats = selectedSeatsRef.current;
+      if (targetShowtimeId != null && seats.length > 0) {
+        bookingService.releaseHeldSeatsKeepalive(
+          targetShowtimeId,
+          seats.map((s) => s.numericId)
+        );
+      }
+    };
+
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    window.addEventListener('pagehide', handlePageHide);
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      window.removeEventListener('pagehide', handlePageHide);
+    };
+  }, [loadedShowtimeId, selectedSeats.length]);
 
   useEffect(() => {
     return () => {
@@ -216,6 +271,7 @@ export const CounterBooking: React.FC = () => {
     setLastSyncedAt(null);
     setSeatMap(null);
     setSelectedSeats([]);
+    setRecoveredHeldSeats([]);
     setAppliedVoucher(null);
     setVoucherError(null);
   };
@@ -275,10 +331,13 @@ export const CounterBooking: React.FC = () => {
     setError(null);
     setResult(null);
     setSelectedSeats([]);
+    setRecoveredHeldSeats([]);
     try {
       const map = await bookingService.getSeatMap(numericShowtimeId);
+      const reconciled = reconcileFetchedSeatMap(map, [], currentUserId, false);
       setLoadedShowtimeId(numericShowtimeId);
-      setSeatMap(map);
+      setSeatMap(reconciled.nextSeatMap);
+      setRecoveredHeldSeats(reconciled.recoveredHeldSeats);
       setLastSyncedAt(new Date());
     } catch {
       setLoadedShowtimeId(null);
@@ -319,6 +378,38 @@ export const CounterBooking: React.FC = () => {
           await refreshSeatMap(loadedShowtimeId, true);
         } finally {
           setTogglingSeatId(null);
+        }
+      };
+
+      const keepRecoveredSeats = () => {
+        if (recoveredHeldSeats.length === 0) return;
+        const recoveredIds = new Set(recoveredHeldSeats.map((s) => Number(s.numericId)));
+        setSelectedSeats(recoveredHeldSeats.map((s) => ({ ...s, status: 'selected' })));
+        setSeatMap((prev) => {
+          if (!prev) return prev;
+          return {
+            rows: prev.rows.map((row) => ({
+              ...row,
+              seats: row.seats.map((seat) =>
+                recoveredIds.has(Number(seat.numericId)) && seat.status === 'holding'
+                  ? { ...seat, status: 'available' as const }
+                  : seat
+              ),
+            })),
+          };
+        });
+        setRecoveredHeldSeats([]);
+      };
+
+      const discardRecoveredSeats = async () => {
+        if (loadedShowtimeId === null || recoveredHeldSeats.length === 0) return;
+        setIsDiscardingRecovered(true);
+        try {
+          await releaseHeldSelection(loadedShowtimeId, recoveredHeldSeats);
+        } finally {
+          setRecoveredHeldSeats([]);
+          setIsDiscardingRecovered(false);
+          await refreshSeatMap(loadedShowtimeId, true);
         }
       };
 
@@ -841,6 +932,44 @@ export const CounterBooking: React.FC = () => {
                 {printableTickets.map((ticket) => (
                   <PrintableTicket key={ticket.ticketCode} ticket={ticket} />
                 ))}
+              </div>
+            </div>
+          )}
+
+          {/* Recovered dangling seat-hold prompt */}
+          {recoveredHeldSeats.length > 0 && (
+            <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 backdrop-blur-sm px-4">
+              <div className="bg-surface-container-lowest rounded-2xl shadow-2xl max-w-sm w-full p-6 space-y-4">
+                <h3 className="text-lg font-bold text-on-surface">
+                  {t('booking.recoveredHoldTitle', 'Unfinished Seat Hold Found')}
+                </h3>
+                <p className="text-sm text-on-surface-variant leading-relaxed">
+                  {t('booking.recoveredHoldDesc', {
+                    seats: recoveredHeldSeats.map((s) => s.label).join(', '),
+                    defaultValue:
+                      'You still have held seats ({{seats}}) for this showtime. Would you like to keep them or discard and release them?',
+                  })}
+                </p>
+                <div className="flex gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={discardRecoveredSeats}
+                    disabled={isDiscardingRecovered}
+                    className="flex-1 py-3 rounded-lg border border-error/40 text-error text-sm font-semibold hover:bg-error/10 transition-colors disabled:opacity-50"
+                  >
+                    {isDiscardingRecovered
+                      ? t('booking.releasingSeats', 'Releasing...')
+                      : t('booking.discardSeats', 'Discard & Release')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={keepRecoveredSeats}
+                    disabled={isDiscardingRecovered}
+                    className="flex-1 py-3 rounded-lg bg-primary text-on-primary text-sm font-semibold hover:opacity-90 transition-colors disabled:opacity-50"
+                  >
+                    {t('booking.keepSeats', 'Keep Seats')}
+                  </button>
+                </div>
               </div>
             </div>
           )}

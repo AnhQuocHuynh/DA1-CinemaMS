@@ -49,7 +49,12 @@
     "screen": "MÀN HÌNH",
     "realtimeLive": "Cập nhật trực tiếp",
     "seatsTakenRealtime": "Ghế {{seats}} vừa được khách khác chọn.",
-    "seatsExpiredRealtime": "Thời gian giữ ghế {{seats}} đã hết hạn."
+    "seatsExpiredRealtime": "Thời gian giữ ghế {{seats}} đã hết hạn.",
+    "recoveredHoldTitle": "Phát hiện ghế đang giữ",
+    "recoveredHoldDesc": "Bạn vẫn đang giữ các ghế ({{seats}}) cho suất chiếu này. Bạn muốn tiếp tục giữ hay hủy và giải phóng ghế?",
+    "keepSeats": "Giữ ghế",
+    "discardSeats": "Hủy & Giải phóng",
+    "releasingSeats": "Đang giải phóng..."
   },
   "movieDetails": {
     "error": {

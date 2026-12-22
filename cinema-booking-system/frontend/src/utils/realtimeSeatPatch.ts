@@ -1,6 +1,12 @@
 import { Seat, SeatMap } from '../types/booking';
 import { SeatStatusChangePayload, ShowtimeSeatsUpdatedPayload } from '../types/notification';
 
+function parseNumericUserId(userId?: string | number | null): number | null {
+  if (userId == null || userId === '') return null;
+  const parsed = Number(userId);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
 export interface RealtimeSeatPatchResult {
   nextSeatMap: SeatMap;
   lostSeats: Seat[];
@@ -17,6 +23,8 @@ export function applyRealtimeSeatPatch(
   if (!update.seats || update.seats.length === 0) {
     return { nextSeatMap: seatMap, lostSeats: [], expiredSeats: [], changed: false };
   }
+
+  const numericCurrentUserId = parseNumericUserId(currentUserId);
 
   const changesBySeatId = new Map<number, SeatStatusChangePayload>();
   for (const change of update.seats) {
@@ -51,8 +59,8 @@ export function applyRealtimeSeatPatch(
         const heldBySomeoneElse =
           change.status === 'holding' &&
           change.heldByUserId != null &&
-          currentUserId != null &&
-          Number(change.heldByUserId) !== Number(currentUserId);
+          numericCurrentUserId != null &&
+          Number(change.heldByUserId) !== numericCurrentUserId;
 
         if (change.status === 'sold' || heldBySomeoneElse) {
           lostSeats.push(selectedSeat);
@@ -93,6 +101,8 @@ export interface FetchReconciliationResult {
   lostSeats: Seat[];
   expiredSeats: Seat[];
   maxRemainingTtlSeconds: number | null;
+  recoveredHeldSeats: Seat[];
+  recoveredMaxTtlSeconds: number | null;
 }
 
 export function reconcileFetchedSeatMap(
@@ -101,14 +111,38 @@ export function reconcileFetchedSeatMap(
   currentUserId?: string | number | null,
   hasActiveHold = false
 ): FetchReconciliationResult {
-  if (selectedSeats.length === 0) {
-    return { nextSeatMap: seatMap, lostSeats: [], expiredSeats: [], maxRemainingTtlSeconds: null };
+  const numericCurrentUserId = parseNumericUserId(currentUserId);
+
+  const selectedIds = new Set<number>();
+  for (const sel of selectedSeats) {
+    selectedIds.add(Number(sel.numericId));
   }
 
   const latestBySeatId = new Map<number, Seat>();
+  const recoveredHeldSeats: Seat[] = [];
+  let recoveredMaxTtlSeconds: number | null = null;
+
   for (const row of seatMap.rows) {
     for (const seat of row.seats) {
-      latestBySeatId.set(Number(seat.numericId), seat);
+      const numericId = Number(seat.numericId);
+      latestBySeatId.set(numericId, seat);
+
+      if (
+        !seat.isPathway &&
+        !selectedIds.has(numericId) &&
+        seat.status === 'holding' &&
+        numericCurrentUserId != null &&
+        seat.heldByUserId != null &&
+        Number(seat.heldByUserId) === numericCurrentUserId
+      ) {
+        recoveredHeldSeats.push(seat);
+        if (seat.holdTtlSeconds != null && seat.holdTtlSeconds > 0) {
+          recoveredMaxTtlSeconds =
+            recoveredMaxTtlSeconds == null
+              ? seat.holdTtlSeconds
+              : Math.max(recoveredMaxTtlSeconds, seat.holdTtlSeconds);
+        }
+      }
     }
   }
 
@@ -127,8 +161,8 @@ export function reconcileFetchedSeatMap(
     if (latest.status === 'holding') {
       const heldByOther =
         latest.heldByUserId != null &&
-        currentUserId != null &&
-        Number(latest.heldByUserId) !== Number(currentUserId);
+        numericCurrentUserId != null &&
+        Number(latest.heldByUserId) !== numericCurrentUserId;
 
       if (heldByOther) {
         lostSeats.push(sel);
@@ -150,7 +184,14 @@ export function reconcileFetchedSeatMap(
   }
 
   if (ownedHoldSeatIds.size === 0) {
-    return { nextSeatMap: seatMap, lostSeats, expiredSeats, maxRemainingTtlSeconds };
+    return {
+      nextSeatMap: seatMap,
+      lostSeats,
+      expiredSeats,
+      maxRemainingTtlSeconds,
+      recoveredHeldSeats,
+      recoveredMaxTtlSeconds,
+    };
   }
 
   const nextRows = seatMap.rows.map((row) => {
@@ -170,5 +211,7 @@ export function reconcileFetchedSeatMap(
     lostSeats,
     expiredSeats,
     maxRemainingTtlSeconds,
+    recoveredHeldSeats,
+    recoveredMaxTtlSeconds,
   };
 }

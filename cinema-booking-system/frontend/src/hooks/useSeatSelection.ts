@@ -11,6 +11,12 @@ import { ShowtimeSeatsUpdatedPayload } from '../types/notification';
 import { useToast } from '../contexts/ToastContext';
 import { applyRealtimeSeatPatch, reconcileFetchedSeatMap } from '../utils/realtimeSeatPatch';
 
+function toNumericUserId(userId?: string | number | null): number | null {
+  if (userId == null || userId === '') return null;
+  const parsed = Number(userId);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
 export const useSeatSelection = (showtimeId: string) => {
   const { t } = useTranslation();
   const [seatMap, setSeatMap] = useState<SeatMap | null>(null);
@@ -18,14 +24,19 @@ export const useSeatSelection = (showtimeId: string) => {
   const [error, setError] = useState<string | null>(null);
   const [holdError, setHoldError] = useState<string | null>(null);
   const [isHolding, setIsHolding] = useState(false);
+  const [recoveredHeldSeats, setRecoveredHeldSeats] = useState<Seat[]>([]);
+  const [recoveredMaxTtlSeconds, setRecoveredMaxTtlSeconds] = useState<number | null>(null);
+  const [isDiscardingRecovered, setIsDiscardingRecovered] = useState(false);
   const { addToast } = useToast();
   const isSignalRConnected = useNotificationStore((s) => s.isConnected);
   const currentUserId = useAuthStore((s) => s.user?.id);
+  const lastNumericUserIdRef = useRef<number | null>(toNumericUserId(currentUserId));
 
   const {
     selectedSeats,
     showtimeId: storedShowtimeId,
     holdExpiresAt,
+    setSelectedSeats,
     toggleSeat,
     clearSelection,
     setShowtimeId,
@@ -60,6 +71,8 @@ export const useSeatSelection = (showtimeId: string) => {
       );
 
       setSeatMap(reconciled.nextSeatMap);
+      setRecoveredHeldSeats(reconciled.recoveredHeldSeats);
+      setRecoveredMaxTtlSeconds(reconciled.recoveredMaxTtlSeconds);
       setShowtimeId(showtimeId);
       setShowtimeData(showtimeData);
 
@@ -107,6 +120,8 @@ export const useSeatSelection = (showtimeId: string) => {
     const init = async () => {
       setIsLoading(true);
       setError(null);
+      setRecoveredHeldSeats([]);
+      setRecoveredMaxTtlSeconds(null);
       if (storedShowtimeId !== null && String(storedShowtimeId) !== String(showtimeId)) {
         clearSelection();
         selectedSeatsRef.current = [];
@@ -119,6 +134,14 @@ export const useSeatSelection = (showtimeId: string) => {
     init();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showtimeId]);
+
+  // Re-reconcile once Keycloak UUID resolves to the numeric internal user ID
+  useEffect(() => {
+    const numericId = toNumericUserId(currentUserId);
+    if (!showtimeId || numericId == null || lastNumericUserIdRef.current === numericId) return;
+    lastNumericUserIdRef.current = numericId;
+    void fetchSeatMap();
+  }, [showtimeId, currentUserId, fetchSeatMap]);
 
   useEffect(() => {
     const numericShowtimeId = Number(showtimeId);
@@ -141,6 +164,19 @@ export const useSeatSelection = (showtimeId: string) => {
         expiredSeats = result.expiredSeats;
         return result.nextSeatMap;
       });
+
+      if (detail.seats && detail.seats.length > 0) {
+        const releasedOrSoldIds = new Set(
+          detail.seats
+            .filter((s) => s.status !== 'holding')
+            .map((s) => Number(s.seatId))
+        );
+        if (releasedOrSoldIds.size > 0) {
+          setRecoveredHeldSeats((prev) =>
+            prev.length === 0 ? prev : prev.filter((s) => !releasedOrSoldIds.has(Number(s.numericId)))
+          );
+        }
+      }
 
       const deselected = [...removedSeats, ...expiredSeats];
       if (deselected.length > 0) {
@@ -275,6 +311,52 @@ export const useSeatSelection = (showtimeId: string) => {
     }
   }, [selectedSeats, showtimeId, setHoldExpiresAt]);
 
+  const keepRecoveredSeats = useCallback(() => {
+    if (recoveredHeldSeats.length === 0) return;
+
+    const recoveredIds = new Set(recoveredHeldSeats.map((s) => Number(s.numericId)));
+    const nextSelected: Seat[] = recoveredHeldSeats.map((s) => ({ ...s, status: 'selected' }));
+    setSelectedSeats(nextSelected);
+    const ttlMs =
+      recoveredMaxTtlSeconds != null && recoveredMaxTtlSeconds > 0
+        ? recoveredMaxTtlSeconds * 1000
+        : 10 * 60 * 1000;
+    setHoldExpiresAt(new Date(Date.now() + ttlMs));
+    setSeatMap((prev) => {
+      if (!prev) return prev;
+      return {
+        rows: prev.rows.map((row) => ({
+          ...row,
+          seats: row.seats.map((seat) =>
+            recoveredIds.has(Number(seat.numericId)) && seat.status === 'holding'
+              ? { ...seat, status: 'available' as const }
+              : seat
+          ),
+        })),
+      };
+    });
+    setRecoveredHeldSeats([]);
+    setRecoveredMaxTtlSeconds(null);
+  }, [recoveredHeldSeats, recoveredMaxTtlSeconds, setSelectedSeats, setHoldExpiresAt]);
+
+  const discardRecoveredSeats = useCallback(async () => {
+    if (recoveredHeldSeats.length === 0) return;
+    setIsDiscardingRecovered(true);
+    try {
+      await bookingService.releaseHeldSeats(
+        showtimeId,
+        recoveredHeldSeats.map((s) => s.numericId)
+      );
+    } catch (err) {
+      console.warn('Failed to release recovered held seats:', err);
+    } finally {
+      setRecoveredHeldSeats([]);
+      setRecoveredMaxTtlSeconds(null);
+      setIsDiscardingRecovered(false);
+      await fetchSeatMap();
+    }
+  }, [recoveredHeldSeats, showtimeId, fetchSeatMap]);
+
   return {
     seatMap,
     selectedSeats,
@@ -287,5 +369,9 @@ export const useSeatSelection = (showtimeId: string) => {
     isHolding,
     holdError,
     isRealtimeConnected: isSignalRConnected,
+    recoveredHeldSeats,
+    isDiscardingRecovered,
+    keepRecoveredSeats,
+    discardRecoveredSeats,
   };
 };
