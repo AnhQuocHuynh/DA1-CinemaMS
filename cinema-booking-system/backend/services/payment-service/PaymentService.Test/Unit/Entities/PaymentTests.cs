@@ -302,4 +302,55 @@ public class PaymentTests
 
         Assert.Throws<InvalidOperationException>(() => payment.Expire());
     }
+
+    // ── Refund idempotency & gateway refund ID ────────────────────────────────
+
+    [Fact]
+    public void AddRefund_ShouldTrimAndStoreIdempotencyKey()
+    {
+        var payment = new Payment(1, 42, 180000m, "VND", PaymentMethod.STRIPE);
+        payment.Complete("pi_test", null);
+
+        var refund = payment.AddRefund(90000m, "Partial refund", "  order-refund:1  ");
+
+        Assert.Equal("order-refund:1", refund.IdempotencyKey);
+        Assert.NotNull(refund.UpdatedAt);
+    }
+
+    [Fact]
+    public void SetIdempotencyKey_ShouldSetOnce_AllowSameValue_AndRejectConflictOrEmpty()
+    {
+        var payment = new Payment(1, 42, 180000m, "VND", PaymentMethod.STRIPE);
+        payment.Complete("pi_test", null);
+        var refund = payment.AddRefund(90000m, "Manual refund");
+
+        Assert.Null(refund.IdempotencyKey);
+        Assert.Throws<InvalidOperationException>(() => refund.SetIdempotencyKey("   "));
+
+        refund.SetIdempotencyKey("  refund:10  ");
+        Assert.Equal("refund:10", refund.IdempotencyKey);
+
+        // Same normalized key is idempotent
+        var sameEx = Record.Exception(() => refund.SetIdempotencyKey("refund:10"));
+        Assert.Null(sameEx);
+
+        // Different key throws
+        Assert.Throws<InvalidOperationException>(() => refund.SetIdempotencyKey("refund:99"));
+    }
+
+    [Fact]
+    public void Process_ShouldStoreGatewayRefundIdAndTimestamp()
+    {
+        var payment = new Payment(1, 42, 180000m, "VND", PaymentMethod.STRIPE);
+        payment.Complete("pi_test", null);
+        var refund = payment.AddRefund(90000m, "Partial refund", "order-refund:1");
+
+        refund.Approve();
+        refund.Process("  re_12345  ");
+
+        Assert.Equal(RefundStatus.PROCESSED, refund.Status);
+        Assert.Equal("re_12345", refund.GatewayRefundId);
+        Assert.NotNull(refund.ProcessedAt);
+        Assert.NotNull(refund.UpdatedAt);
+    }
 }

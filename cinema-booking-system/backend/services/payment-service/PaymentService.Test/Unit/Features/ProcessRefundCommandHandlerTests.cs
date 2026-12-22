@@ -1,9 +1,9 @@
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using MassTransit;
 using Moq;
 using PaymentService.Application.Contracts;
-using PaymentService.Application.DTOs;
 using PaymentService.Application.Exceptions;
 using PaymentService.Application.Features.Refunds.Commands;
 using PaymentService.Application.IntegrationEvents;
@@ -46,12 +46,15 @@ public class ProcessRefundCommandHandlerTests
     }
 
     [Fact]
-    public async Task Handle_ApprovePendingRefund_ShouldRefundGatewayMarkProcessedPublishAndSave()
+    public async Task Handle_ApprovePendingRefund_ShouldPersistApprovedBeforeGateway_ThenMarkProcessedPublishAndSave()
     {
-        // Arrange
         var payment = new Payment(101, 42, 150000m, "VND", PaymentMethod.STRIPE);
         payment.Complete("pi_process_1", "{}");
         var refund = payment.AddRefund(150000m, "Customer request");
+
+        var events = new List<string>();
+        RefundStatus? statusDuringSave1 = null;
+        string? keyDuringSave1 = null;
 
         _refundRepoMock
             .Setup(r => r.GetByIdAsync(10, It.IsAny<CancellationToken>()))
@@ -59,18 +62,37 @@ public class ProcessRefundCommandHandlerTests
         _paymentRepoMock
             .Setup(r => r.GetByIdAsync(payment.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync(payment);
+        _unitOfWorkMock
+            .Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .Callback(() =>
+            {
+                if (events.Count == 0)
+                {
+                    statusDuringSave1 = refund.Status;
+                    keyDuringSave1 = refund.IdempotencyKey;
+                    events.Add("save1");
+                }
+                else
+                {
+                    events.Add("save2");
+                }
+            })
+            .ReturnsAsync(1);
         _gatewayMock
-            .Setup(g => g.RefundAsync("pi_process_1", 150000m, "VND"))
-            .ReturnsAsync(new RefundResult(true, null));
+            .Setup(g => g.RefundAsync("pi_process_1", 150000m, "VND", "refund:10", It.IsAny<CancellationToken>()))
+            .Callback(() => events.Add("gateway"))
+            .ReturnsAsync(new RefundResult(true, null, "re_process_10"));
 
-        // Act
         var result = await _handler.Handle(new ProcessRefundCommand(10, Approve: true), CancellationToken.None);
 
-        // Assert
         Assert.True(result);
+        Assert.Equal(new[] { "save1", "gateway", "save2" }, events);
+        Assert.Equal(RefundStatus.APPROVED, statusDuringSave1);
+        Assert.Equal("refund:10", keyDuringSave1);
         Assert.Equal(RefundStatus.PROCESSED, refund.Status);
+        Assert.Equal("re_process_10", refund.GatewayRefundId);
         Assert.Equal(PaymentStatus.REFUNDED, payment.Status);
-        _gatewayMock.Verify(g => g.RefundAsync("pi_process_1", 150000m, "VND"), Times.Once);
+        _gatewayMock.Verify(g => g.RefundAsync("pi_process_1", 150000m, "VND", "refund:10", It.IsAny<CancellationToken>()), Times.Once);
         _publishEndpointMock.Verify(p => p.Publish(
             It.Is<RefundRequested>(r =>
                 r.CorrelationId == payment.SagaId &&
@@ -79,18 +101,16 @@ public class ProcessRefundCommandHandlerTests
                 r.Reason == "Customer request" &&
                 r.RefundAlreadyRecorded),
             It.IsAny<CancellationToken>()), Times.Once);
-        _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
     }
 
     [Fact]
     public async Task Handle_RefundNotFound_ShouldThrowRefundNotFoundException()
     {
-        // Arrange
         _refundRepoMock
             .Setup(r => r.GetByIdAsync(999, It.IsAny<CancellationToken>()))
             .ReturnsAsync((Refund?)null);
 
-        // Act & Assert
         await Assert.ThrowsAsync<RefundNotFoundException>(() =>
             _handler.Handle(new ProcessRefundCommand(999, Approve: true), CancellationToken.None));
     }
@@ -98,31 +118,28 @@ public class ProcessRefundCommandHandlerTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task Handle_NonPendingRefund_ShouldThrowInvalidPaymentStateException_WithoutCallingGateway(bool approve)
+    public async Task Handle_ProcessedRefund_ShouldThrowInvalidPaymentStateException_WithoutCallingGateway(bool approve)
     {
-        // Arrange
         var payment = new Payment(102, 42, 150000m, "VND", PaymentMethod.STRIPE);
         payment.Complete("pi_process_2", "{}");
         var refund = payment.AddRefund(150000m, "Already processed");
         refund.Approve();
-        refund.Process();
+        refund.Process("re_done");
 
         _refundRepoMock
             .Setup(r => r.GetByIdAsync(11, It.IsAny<CancellationToken>()))
             .ReturnsAsync(refund);
 
-        // Act & Assert
         await Assert.ThrowsAsync<InvalidPaymentStateException>(() =>
             _handler.Handle(new ProcessRefundCommand(11, Approve: approve), CancellationToken.None));
 
-        _gatewayMock.Verify(g => g.RefundAsync(It.IsAny<string>(), It.IsAny<decimal>(), It.IsAny<string>()), Times.Never);
+        _gatewayMock.Verify(g => g.RefundAsync(It.IsAny<string>(), It.IsAny<decimal>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Never);
         _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
     public async Task Handle_ApproveExceedingRemainingCapacity_ShouldThrowInvalidPaymentStateException_WithoutCallingGateway()
     {
-        // Arrange
         var payment = new Payment(103, 42, 100000m, "VND", PaymentMethod.STRIPE);
         payment.Complete("pi_process_3", "{}");
         var processed = payment.AddRefund(60000m, "First partial");
@@ -130,7 +147,6 @@ public class ProcessRefundCommandHandlerTests
         processed.Process();
         payment.MarkAsRefunded();
 
-        // Simulate a stale refund whose amount would push total past 100000m if approved
         var conflicting = new Payment(999, 42, 100000m, "VND", PaymentMethod.STRIPE);
         conflicting.Complete("pi_other", "{}");
         var oversizedRefund = conflicting.AddRefund(50000m, "Conflicting");
@@ -142,18 +158,16 @@ public class ProcessRefundCommandHandlerTests
             .Setup(r => r.GetByIdAsync(oversizedRefund.PaymentId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(payment);
 
-        // Act & Assert
         await Assert.ThrowsAsync<InvalidPaymentStateException>(() =>
             _handler.Handle(new ProcessRefundCommand(12, Approve: true), CancellationToken.None));
 
-        _gatewayMock.Verify(g => g.RefundAsync(It.IsAny<string>(), It.IsAny<decimal>(), It.IsAny<string>()), Times.Never);
+        _gatewayMock.Verify(g => g.RefundAsync(It.IsAny<string>(), It.IsAny<decimal>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Never);
         _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
-    public async Task Handle_GatewayFailure_ShouldThrowPaymentGatewayException_AndKeepRefundPending()
+    public async Task Handle_GatewayFailure_ShouldThrowPaymentGatewayException_AndLeaveRefundApprovedWithKey()
     {
-        // Arrange
         var payment = new Payment(104, 42, 150000m, "VND", PaymentMethod.STRIPE);
         payment.Complete("pi_process_4", "{}");
         var refund = payment.AddRefund(150000m, "Gateway fails");
@@ -165,22 +179,69 @@ public class ProcessRefundCommandHandlerTests
             .Setup(r => r.GetByIdAsync(payment.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync(payment);
         _gatewayMock
-            .Setup(g => g.RefundAsync("pi_process_4", 150000m, "VND"))
+            .Setup(g => g.RefundAsync("pi_process_4", 150000m, "VND", "refund:13", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new RefundResult(false, "Stripe declined"));
 
-        // Act & Assert
         await Assert.ThrowsAsync<PaymentGatewayException>(() =>
             _handler.Handle(new ProcessRefundCommand(13, Approve: true), CancellationToken.None));
 
-        Assert.Equal(RefundStatus.PENDING, refund.Status);
+        Assert.Equal(RefundStatus.APPROVED, refund.Status);
+        Assert.Equal("refund:13", refund.IdempotencyKey);
+        Assert.Null(refund.GatewayRefundId);
+        Assert.Equal(PaymentStatus.COMPLETED, payment.Status);
         _publishEndpointMock.Verify(p => p.Publish(It.IsAny<RefundRequested>(), It.IsAny<CancellationToken>()), Times.Never);
+        _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_ResumeInFlightApprovedRefund_ShouldReplaySameKeyAndComplete()
+    {
+        var payment = new Payment(106, 42, 150000m, "VND", PaymentMethod.STRIPE);
+        payment.Complete("pi_process_6", "{}");
+        var refund = payment.AddRefund(150000m, "Stuck approved", "refund:15");
+        refund.Approve();
+
+        _refundRepoMock
+            .Setup(r => r.GetByIdAsync(15, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(refund);
+        _paymentRepoMock
+            .Setup(r => r.GetByIdAsync(payment.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(payment);
+        _gatewayMock
+            .Setup(g => g.RefundAsync("pi_process_6", 150000m, "VND", "refund:15", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new RefundResult(true, null, "re_process_15"));
+
+        var result = await _handler.Handle(new ProcessRefundCommand(15, Approve: true), CancellationToken.None);
+
+        Assert.True(result);
+        Assert.Equal(RefundStatus.PROCESSED, refund.Status);
+        Assert.Equal("re_process_15", refund.GatewayRefundId);
+        Assert.Equal(PaymentStatus.REFUNDED, payment.Status);
+        _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_RejectApprovedRefund_ShouldThrowInvalidPaymentStateException()
+    {
+        var payment = new Payment(107, 42, 150000m, "VND", PaymentMethod.STRIPE);
+        payment.Complete("pi_process_7", "{}");
+        var refund = payment.AddRefund(150000m, "Already approved", "refund:16");
+        refund.Approve();
+
+        _refundRepoMock
+            .Setup(r => r.GetByIdAsync(16, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(refund);
+
+        await Assert.ThrowsAsync<InvalidPaymentStateException>(() =>
+            _handler.Handle(new ProcessRefundCommand(16, Approve: false), CancellationToken.None));
+
+        Assert.Equal(RefundStatus.APPROVED, refund.Status);
         _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
     public async Task Handle_RejectPendingRefund_ShouldMarkRejectedAndSaveWithoutGatewayOrPublish()
     {
-        // Arrange
         var payment = new Payment(105, 42, 150000m, "VND", PaymentMethod.STRIPE);
         payment.Complete("pi_process_5", "{}");
         var refund = payment.AddRefund(150000m, "Rejected by admin");
@@ -192,14 +253,12 @@ public class ProcessRefundCommandHandlerTests
             .Setup(r => r.GetByIdAsync(payment.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync(payment);
 
-        // Act
         var result = await _handler.Handle(new ProcessRefundCommand(14, Approve: false), CancellationToken.None);
 
-        // Assert
         Assert.True(result);
         Assert.Equal(RefundStatus.REJECTED, refund.Status);
         Assert.Equal(PaymentStatus.COMPLETED, payment.Status);
-        _gatewayMock.Verify(g => g.RefundAsync(It.IsAny<string>(), It.IsAny<decimal>(), It.IsAny<string>()), Times.Never);
+        _gatewayMock.Verify(g => g.RefundAsync(It.IsAny<string>(), It.IsAny<decimal>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Never);
         _publishEndpointMock.Verify(p => p.Publish(It.IsAny<RefundRequested>(), It.IsAny<CancellationToken>()), Times.Never);
         _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
