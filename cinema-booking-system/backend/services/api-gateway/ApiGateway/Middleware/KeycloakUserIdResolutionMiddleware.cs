@@ -6,6 +6,7 @@ using System;
 using System.Linq;
 using System.Net.Http;
 using System.Security.Claims;
+using System.Text.Json;
 using System.Threading.Tasks;
 
 namespace ApiGateway.Middleware
@@ -45,6 +46,7 @@ namespace ApiGateway.Middleware
             context.Request.Headers.Remove("X-User-Roles");
             context.Request.Headers.Remove("X-User-Email");
             context.Request.Headers.Remove("X-Cinema-Id");
+            context.Request.Headers.Remove("X-Internal-Token");
 
             if (context.User.Identity?.IsAuthenticated == true)
             {
@@ -74,8 +76,15 @@ namespace ApiGateway.Middleware
                     else
                     {
                         _logger.LogWarning("Failed to resolve internal user ID for Keycloak ID {KeycloakId}", keycloakId);
-                        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-                        await context.Response.WriteAsync("User resolution failed");
+                        context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+                        context.Response.ContentType = "application/json";
+                        var errorPayload = JsonSerializer.Serialize(new
+                        {
+                            success = false,
+                            errorCode = "USER_MAPPING_UNAVAILABLE",
+                            message = "Authenticated user mapping is temporarily unavailable."
+                        });
+                        await context.Response.WriteAsync(errorPayload);
                         return;
                     }
                 }

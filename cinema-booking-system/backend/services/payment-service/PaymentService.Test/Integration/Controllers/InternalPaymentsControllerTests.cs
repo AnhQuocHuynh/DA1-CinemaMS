@@ -47,10 +47,7 @@ public class InternalPaymentsControllerTests : IAsyncLifetime
             await db.SaveChangesAsync();
         }
 
-        // Setting a fake internal key for testing
-        // Default appsettings.json has "InternalApi": { "Token": "local-dev-internal-token" }
-        // BUT the controller code expects configuration["InternalApi:Key"] not "Token"! 
-        // We will just pass the request since if Key is null, it allows in development.
+        // Token is read from INTERNAL_API_TOKEN, falling back to InternalApi:Token (set in CustomWebApplicationFactory)
         
         // Act
         var request = new HttpRequestMessage(HttpMethod.Get, $"/internal/payments/order/{payment.OrderId}/status");

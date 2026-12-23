@@ -272,10 +272,42 @@ public class PaymentsControllerTests : IAsyncLifetime
         var request = new ExecuteOrderRefundRequest(150000m, "Customer cancelled booking");
 
         // Act
-        var response = await _client.PostAsJsonAsync($"/api/payments/order/{payment.OrderId}/refund", request);
+        var httpRequest = new HttpRequestMessage(HttpMethod.Post, $"/internal/payments/order/{payment.OrderId}/refund")
+        {
+            Content = JsonContent.Create(request)
+        };
+        httpRequest.Headers.Add("X-Internal-Token", "local-dev-internal-token");
+        var response = await _client.SendAsync(httpRequest);
 
         // Assert
         response.EnsureSuccessStatusCode();
+    }
+
+    [Fact]
+    public async Task ExecuteOrderRefund_PublicApiRoute_ShouldNoLongerBeAccessible()
+    {
+        // Arrange
+        SetAuthUser(100, "user");
+        var request = new ExecuteOrderRefundRequest(150000m, "Unauthorized attempt");
+
+        // Act
+        var response = await _client.PostAsJsonAsync("/api/payments/order/9107/refund", request);
+
+        // Assert
+        response.StatusCode.Should().BeOneOf(HttpStatusCode.NotFound, HttpStatusCode.MethodNotAllowed);
+    }
+
+    [Fact]
+    public async Task ExecuteOrderRefund_InternalRoute_ShouldReturnUnauthorized_WhenMissingInternalToken()
+    {
+        // Arrange
+        var request = new ExecuteOrderRefundRequest(150000m, "Missing token");
+
+        // Act
+        var response = await _client.PostAsJsonAsync("/internal/payments/order/9107/refund", request);
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
     [Fact]
@@ -302,7 +334,12 @@ public class PaymentsControllerTests : IAsyncLifetime
         var request = new ExecuteOrderRefundRequest(50000m, "Customer cancellation");
 
         // Act
-        var response = await _client.PostAsJsonAsync("/api/payments/order/910998/refund", request);
+        var httpRequest = new HttpRequestMessage(HttpMethod.Post, "/internal/payments/order/910998/refund")
+        {
+            Content = JsonContent.Create(request)
+        };
+        httpRequest.Headers.Add("X-Internal-Token", "local-dev-internal-token");
+        var response = await _client.SendAsync(httpRequest);
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
@@ -323,7 +360,12 @@ public class PaymentsControllerTests : IAsyncLifetime
         var request = new ExecuteOrderRefundRequest(150000m, "Customer cancellation");
 
         // Act
-        var response = await _client.PostAsJsonAsync($"/api/payments/order/{payment.OrderId}/refund", request);
+        var httpRequest = new HttpRequestMessage(HttpMethod.Post, $"/internal/payments/order/{payment.OrderId}/refund")
+        {
+            Content = JsonContent.Create(request)
+        };
+        httpRequest.Headers.Add("X-Internal-Token", "local-dev-internal-token");
+        var response = await _client.SendAsync(httpRequest);
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.Conflict);

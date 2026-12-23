@@ -50,6 +50,11 @@ public class ExceptionHandlingMiddleware
                 result = new { error = notFoundEx.Message };
                 break;
 
+            case RefundNotFoundException refundNotFoundEx:
+                code = HttpStatusCode.NotFound;
+                result = new { error = refundNotFoundEx.Message };
+                break;
+
             case InvalidPaymentStateException stateEx:
                 code = HttpStatusCode.Conflict;
                 result = new { error = stateEx.Message };

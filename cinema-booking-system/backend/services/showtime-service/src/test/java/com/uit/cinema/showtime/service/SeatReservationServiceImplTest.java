@@ -50,6 +50,8 @@ class SeatReservationServiceImplTest {
     private RedisTemplate<String, Object> redisTemplate;
     @Mock
     private ValueOperations<String, Object> valueOperations;
+    @Mock
+    private SeatRealtimePublisher seatRealtimePublisher;
 
     @InjectMocks
     private SeatReservationServiceImpl seatReservationService;
@@ -478,6 +480,21 @@ class SeatReservationServiceImplTest {
         assertEquals(2, views.size());
         assertEquals("SCHEDULED", views.get(0).status());
         assertEquals("ENDED", views.get(1).status());
+    }
+
+    @Test
+    void bookAvailableSeats_publishesRealtimeBookedEvent() {
+        ShowtimeSeat s1 = availableSeat(10L);
+        when(showtimeSeatRepository.findAllById(List.of(10L))).thenReturn(List.of(s1));
+
+        seatReservationService.bookAvailableSeats(new SeatBookingRequest(1L, 1L, List.of(10L)));
+
+        verify(seatRealtimePublisher).publishSeatsUpdated(org.mockito.ArgumentMatchers.argThat(event ->
+            event.showtimeId().equals(1L)
+                && "BOOKED".equals(event.eventType())
+                && event.seats().size() == 1
+                && "sold".equals(event.seats().get(0).status())
+        ));
     }
 
     private Showtime activeShowtime(Long id) {

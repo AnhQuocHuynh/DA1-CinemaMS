@@ -15,6 +15,8 @@ export interface Seat {
   price: number;       // in VND (parsed from decimal string)
   columnSpan: number;
   isPathway?: boolean;
+  heldByUserId?: number | null;
+  holdTtlSeconds?: number | null;
 }
 
 export interface SeatRow {

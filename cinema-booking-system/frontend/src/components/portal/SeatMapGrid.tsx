@@ -29,7 +29,7 @@ export const SeatMapGrid: React.FC<SeatMapGridProps> = ({
 
   return (
     <div
-      className={`grid gap-1.5 sm:gap-2 max-w-3xl mx-auto ${useTouchMinWidth ? 'w-max min-w-full md:w-full' : 'w-full'}`}
+      className={`grid gap-1.5 sm:gap-2 p-2 max-w-3xl mx-auto ${useTouchMinWidth ? 'w-max min-w-full md:w-full' : 'w-full'}`}
       style={{
         gridTemplateColumns: useTouchMinWidth
           ? `repeat(${colCount}, minmax(36px, 1fr))`

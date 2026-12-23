@@ -817,7 +817,7 @@ export const AutoShowtimeCreator: React.FC<AutoShowtimeCreatorProps> = ({ onClos
 
   // ── Render ────────────────────────────────────────────────────────────────
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-inverse-surface/70 backdrop-blur-sm p-4 sm:p-6 overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 sm:p-6 overflow-hidden">
       <div className="bg-surface-container-lowest rounded-2xl shadow-2xl w-full max-w-7xl h-[92vh] max-h-[92vh] flex flex-col overflow-hidden relative">
 
         {/* Header */}
@@ -884,7 +884,7 @@ export const AutoShowtimeCreator: React.FC<AutoShowtimeCreatorProps> = ({ onClos
                         setStartDate(e.target.value);
                         setSelectedDate(e.target.value);
                       }}
-                      className="w-full border border-outline-variant rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-blue-400"
+                      className="w-full bg-surface-container-low text-on-surface border border-outline-variant rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-primary"
                     />
                   </div>
                 ) : (
@@ -901,7 +901,7 @@ export const AutoShowtimeCreator: React.FC<AutoShowtimeCreatorProps> = ({ onClos
                             setEndDate(e.target.value);
                           }
                         }}
-                        className="w-full border border-outline-variant rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-blue-400"
+                        className="w-full bg-surface-container-low text-on-surface border border-outline-variant rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-primary"
                       />
                     </div>
                     <div>
@@ -911,7 +911,7 @@ export const AutoShowtimeCreator: React.FC<AutoShowtimeCreatorProps> = ({ onClos
                         value={endDate}
                         min={startDate}
                         onChange={(e) => setEndDate(e.target.value)}
-                        className="w-full border border-outline-variant rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-blue-400"
+                        className="w-full bg-surface-container-low text-on-surface border border-outline-variant rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-primary"
                       />
                     </div>
                     {/* Quick presets */}
@@ -951,7 +951,7 @@ export const AutoShowtimeCreator: React.FC<AutoShowtimeCreatorProps> = ({ onClos
                   ) : (
                     <select value={selectedRoomId ?? ''}
                       onChange={(e) => setSelectedRoomId(e.target.value ? Number(e.target.value) : null)}
-                      className="w-full border border-outline-variant rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-blue-400">
+                      className="w-full bg-surface-container-low text-on-surface border border-outline-variant rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-primary">
                       <option value="">{t('autoShowtime.selectRoom', '— Select a room —')}</option>
                       {theaters.map((th) => th.rooms.map((r) => (
                         <option key={r.id} value={r.id}>{th.name} › {r.name}</option>
@@ -963,7 +963,7 @@ export const AutoShowtimeCreator: React.FC<AutoShowtimeCreatorProps> = ({ onClos
                   <label className="block text-xs font-semibold text-on-surface-variant mb-1">{t('autoShowtime.basePrice', 'Base Ticket Price (VND)')}</label>
                   <input type="number" value={basePrice} min={0} step={5000}
                     onChange={(e) => setBasePrice(Number(e.target.value))}
-                    className="w-full border border-outline-variant rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-blue-400" />
+                    className="w-full bg-surface-container-low text-on-surface border border-outline-variant rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-primary" />
                 </div>
               </div>
             </section>
@@ -979,37 +979,37 @@ export const AutoShowtimeCreator: React.FC<AutoShowtimeCreatorProps> = ({ onClos
                   <label className="block text-[11px] font-semibold text-on-surface-variant mb-1">{t('autoShowtime.open', 'Open')}</label>
                   <input type="time" value={constraints.openTime}
                     onChange={(e) => setConstraints((c) => ({ ...c, openTime: e.target.value }))}
-                    className="w-full border border-outline-variant rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-blue-400" />
+                    className="w-full bg-surface-container-low text-on-surface border border-outline-variant rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-primary" />
                 </div>
                 <div>
                   <label className="block text-[11px] font-semibold text-on-surface-variant mb-1">{t('autoShowtime.close', 'Close')}</label>
                   <input type="time" value={constraints.closeTime}
                     onChange={(e) => setConstraints((c) => ({ ...c, closeTime: e.target.value }))}
-                    className="w-full border border-outline-variant rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-blue-400" />
+                    className="w-full bg-surface-container-low text-on-surface border border-outline-variant rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-primary" />
                 </div>
                 <div>
                   <label className="block text-[11px] font-semibold text-amber-600 dark:text-amber-400 mb-1">{t('autoShowtime.goldenStart', '⭐ Golden Start')}</label>
                   <input type="time" value={constraints.goldenHoursStart || '18:30'}
                     onChange={(e) => setConstraints((c) => ({ ...c, goldenHoursStart: e.target.value }))}
-                    className="w-full border border-outline-variant rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-blue-400" />
+                    className="w-full bg-surface-container-low text-on-surface border border-outline-variant rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-primary" />
                 </div>
                 <div>
                   <label className="block text-[11px] font-semibold text-amber-600 dark:text-amber-400 mb-1">{t('autoShowtime.goldenEnd', '⭐ Golden End')}</label>
                   <input type="time" value={constraints.goldenHoursEnd || '21:30'}
                     onChange={(e) => setConstraints((c) => ({ ...c, goldenHoursEnd: e.target.value }))}
-                    className="w-full border border-outline-variant rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-blue-400" />
+                    className="w-full bg-surface-container-low text-on-surface border border-outline-variant rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-primary" />
                 </div>
                 <div>
                   <label className="block text-[11px] font-semibold text-on-surface-variant mb-1">{t('autoShowtime.adsMin', 'Ads (min)')}</label>
                   <input type="number" min={0} value={constraints.adsTimeMinutes}
                     onChange={(e) => setConstraints((c) => ({ ...c, adsTimeMinutes: Number(e.target.value) }))}
-                    className="w-full border border-outline-variant rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-blue-400" />
+                    className="w-full bg-surface-container-low text-on-surface border border-outline-variant rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-primary" />
                 </div>
                 <div>
                   <label className="block text-[11px] font-semibold text-on-surface-variant mb-1">{t('autoShowtime.cleaningMin', 'Cleaning (min)')}</label>
                   <input type="number" min={0} value={constraints.cleaningTimeMinutes}
                     onChange={(e) => setConstraints((c) => ({ ...c, cleaningTimeMinutes: Number(e.target.value) }))}
-                    className="w-full border border-outline-variant rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-blue-400" />
+                    className="w-full bg-surface-container-low text-on-surface border border-outline-variant rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-primary" />
                 </div>
                 <div>
                   <label className="block text-[11px] font-semibold text-on-surface-variant mb-1" title={t('autoShowtime.preShiftTitle', 'Max minutes Movie 1 may start before Golden Hour (e.g. 17:45 vs 18:30)')}>
@@ -1017,7 +1017,7 @@ export const AutoShowtimeCreator: React.FC<AutoShowtimeCreatorProps> = ({ onClos
                   </label>
                   <input type="number" min={0} max={120} value={constraints.maxPreShiftMinutes ?? 45}
                     onChange={(e) => setConstraints((c) => ({ ...c, maxPreShiftMinutes: Number(e.target.value) }))}
-                    className="w-full border border-outline-variant rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-blue-400" />
+                    className="w-full bg-surface-container-low text-on-surface border border-outline-variant rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-primary" />
                 </div>
                 <div>
                   <label className="block text-[11px] font-semibold text-on-surface-variant mb-1" title={t('autoShowtime.staggerOffsetTitle', 'Stagger offset per room index to spread lobby rush')}>
@@ -1025,7 +1025,7 @@ export const AutoShowtimeCreator: React.FC<AutoShowtimeCreatorProps> = ({ onClos
                   </label>
                   <input type="number" min={0} max={60} value={constraints.staggerOffsetMinutes ?? 15}
                     onChange={(e) => setConstraints((c) => ({ ...c, staggerOffsetMinutes: Number(e.target.value) }))}
-                    className="w-full border border-outline-variant rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-blue-400" />
+                    className="w-full bg-surface-container-low text-on-surface border border-outline-variant rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-primary" />
                 </div>
               </div>
 

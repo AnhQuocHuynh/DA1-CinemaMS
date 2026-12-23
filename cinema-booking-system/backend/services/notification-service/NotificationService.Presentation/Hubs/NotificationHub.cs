@@ -9,9 +9,13 @@ namespace NotificationService.Presentation.Hubs;
 [Authorize]
 public class NotificationHub : Hub
 {
+    public const string StaffDashboardGroup = "staff-dashboard";
+
+    public static string ShowtimeGroup(long showtimeId) => $"showtime:{showtimeId}";
+
     /// <summary>
     /// When a client connects, join a group named after their userId
-    /// so push notifications can be targeted to specific users.
+    /// (and the staff dashboard group for STAFF/ADMIN users).
     /// </summary>
     public override async Task OnConnectedAsync()
     {
@@ -20,6 +24,11 @@ public class NotificationHub : Hub
         if (!string.IsNullOrEmpty(userId))
         {
             await Groups.AddToGroupAsync(Context.ConnectionId, userId);
+        }
+
+        if (IsStaffOrAdmin())
+        {
+            await Groups.AddToGroupAsync(Context.ConnectionId, StaffDashboardGroup);
         }
 
         await base.OnConnectedAsync();
@@ -34,7 +43,34 @@ public class NotificationHub : Hub
             await Groups.RemoveFromGroupAsync(Context.ConnectionId, userId);
         }
 
+        if (IsStaffOrAdmin())
+        {
+            await Groups.RemoveFromGroupAsync(Context.ConnectionId, StaffDashboardGroup);
+        }
+
         await base.OnDisconnectedAsync(exception);
+    }
+
+    public async Task JoinShowtimeGroup(long showtimeId)
+    {
+        if (showtimeId > 0)
+        {
+            await Groups.AddToGroupAsync(Context.ConnectionId, ShowtimeGroup(showtimeId));
+        }
+    }
+
+    public async Task LeaveShowtimeGroup(long showtimeId)
+    {
+        if (showtimeId > 0)
+        {
+            await Groups.RemoveFromGroupAsync(Context.ConnectionId, ShowtimeGroup(showtimeId));
+        }
+    }
+
+    private bool IsStaffOrAdmin()
+    {
+        return Context.User?.IsInRole("STAFF") == true
+            || Context.User?.IsInRole("ADMIN") == true;
     }
 
     private string? GetUserId()

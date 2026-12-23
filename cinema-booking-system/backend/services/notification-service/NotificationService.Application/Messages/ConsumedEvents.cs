@@ -6,6 +6,10 @@ public record KeycloakUserRegisteredPayload(string KeycloakId, string Email, str
 public record UserProfileUpdatedPayload(long UserId, string Email, string FullName, string? PhoneNumber);
 public record KeycloakPasswordResetPayload(string KeycloakId, string Email, string ResetToken);
 
+public record OrderCreatedPayload(
+    long OrderId, long UserId,
+    decimal TotalAmount, decimal DiscountAmount, decimal FinalAmount);
+
 public record OrderPaidPayload(
     long OrderId, long UserId, long ShowtimeId,
     long? MovieId, long? EventId,

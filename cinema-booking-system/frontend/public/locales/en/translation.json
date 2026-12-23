@@ -46,7 +46,15 @@
     "stay": "Stay",
     "leave": "Leave",
     "canceling": "Canceling...",
-    "screen": "SCREEN"
+    "screen": "SCREEN",
+    "realtimeLive": "Live updates",
+    "seatsTakenRealtime": "Seats {{seats}} were just taken by another customer.",
+    "seatsExpiredRealtime": "Your hold on seats {{seats}} has expired.",
+    "recoveredHoldTitle": "Unfinished Seat Hold Found",
+    "recoveredHoldDesc": "You still have held seats ({{seats}}) for this showtime. Would you like to keep them or discard and release them?",
+    "keepSeats": "Keep Seats",
+    "discardSeats": "Discard & Release",
+    "releasingSeats": "Releasing..."
   },
   "movieDetails": {
     "error": {
@@ -655,7 +663,8 @@
     "deltaFromYesterday": "{{delta}} from yesterday",
     "statusCancelled": "Cancelled",
     "statusPending": "Pending",
-    "statusValidated": "Validated"
+    "statusValidated": "Validated",
+    "live": "Live"
   },
   "staffCounterBooking": {
     "errorInvalidShowtime": "Please select a valid showtime.",
@@ -703,6 +712,8 @@
     "errorHoldSeat": "Could not update seat hold. It may have just been taken.",
     "errorPrintReceipt": "Unable to export ticket PDF.",
     "liveSync": "Live sync (5s)",
+    "liveRealtime": "Live",
+    "liveSyncFallback": "Syncing (30s)",
     "removeVoucher": "Remove voucher",
     "seatsNoLongerAvailable": "Seats {{seats}} are no longer available and were deselected.",
     "subtotal": "Subtotal",

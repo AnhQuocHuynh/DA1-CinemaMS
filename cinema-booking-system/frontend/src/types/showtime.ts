@@ -40,5 +40,6 @@ export interface ShowtimeSeatResponse {
   pathway?: boolean;
   price: string;        // decimal string e.g. "150000.00"
   status: ShowtimeSeatStatus;
+  heldByUserId?: number | null;
   holdTtlSeconds: number | null;
 }

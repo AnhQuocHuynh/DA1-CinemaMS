@@ -70,6 +70,24 @@ export const TicketLookup: React.FC = () => {
     return () => clearTimeout(timer);
   }, [isTicketCodeQuery, trimmedQuery, searchTicket, clearResult]);
 
+  useEffect(() => {
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+    const handleRealtimeRefresh = () => {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        void reload();
+      }, 400);
+    };
+
+    window.addEventListener('cinema-booking-activity', handleRealtimeRefresh);
+    window.addEventListener('cinema-signalr-reconnected', handleRealtimeRefresh);
+    return () => {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      window.removeEventListener('cinema-booking-activity', handleRealtimeRefresh);
+      window.removeEventListener('cinema-signalr-reconnected', handleRealtimeRefresh);
+    };
+  }, [reload]);
+
   const filteredBookings = useMemo(() => {
     const q = trimmedQuery.toLowerCase();
     const combined =

@@ -32,6 +32,11 @@ export const Booking: React.FC = () => {
     holdSelectedSeats,
     isHolding,
     holdError,
+    isRealtimeConnected,
+    recoveredHeldSeats,
+    isDiscardingRecovered,
+    keepRecoveredSeats,
+    discardRecoveredSeats,
   } = useSeatSelection(showtimeId);
 
   const {
@@ -75,6 +80,7 @@ export const Booking: React.FC = () => {
           if (prev <= 1) {
             clearInterval(preTimerRef.current!);
             preTimerRef.current = null;
+            isNavigatingAwayRef.current = true;
             window.location.reload();
             return 0;
           }
@@ -136,6 +142,7 @@ export const Booking: React.FC = () => {
   }, [selectedSeats.length, holdSelectedSeats, holdExpiresAt, navigate]);
 
   const handleTimerExpired = useCallback(() => {
+    isNavigatingAwayRef.current = true;
     window.location.reload();
   }, []);
 
@@ -207,26 +214,37 @@ export const Booking: React.FC = () => {
     return () => document.removeEventListener('click', handleClick, true);
   }, [hasHold]);
 
-  // ── Tab-close / hard-refresh guard (sendBeacon) ───────────────────
+  // ── Tab-close / hard-refresh guard + best-effort release on pagehide ──
+  const selectedSeatsRef = useRef(selectedSeats);
   useEffect(() => {
-    if (!hasHold || selectedSeats.length === 0) return;
+    selectedSeatsRef.current = selectedSeats;
+  }, [selectedSeats]);
+
+  useEffect(() => {
+    if (selectedSeats.length === 0) return;
 
     const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (isNavigatingAwayRef.current) return;
       event.preventDefault();
-      const seatIds = selectedSeats.map((s) => s.numericId);
-      const apiBase = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api';
-      const url = `${apiBase}/v1/showtimes/${showtimeId}/hold`;
-      const token = localStorage.getItem('authToken');
-      const payload = new Blob(
-        [JSON.stringify({ seatIds, _token: token })],
-        { type: 'application/json' }
-      );
-      navigator.sendBeacon(url, payload);
+      event.returnValue = '';
+    };
+
+    const handlePageHide = () => {
+      if (isNavigatingAwayRef.current) return;
+      const seatIds = selectedSeatsRef.current.map((s) => s.numericId);
+      if (seatIds.length > 0 && showtimeId) {
+        bookingService.releaseHeldSeatsKeepalive(showtimeId, seatIds);
+        clearSelection();
+      }
     };
 
     window.addEventListener('beforeunload', handleBeforeUnload);
-    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, [hasHold, selectedSeats, showtimeId]);
+    window.addEventListener('pagehide', handlePageHide);
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      window.removeEventListener('pagehide', handlePageHide);
+    };
+  }, [selectedSeats.length, showtimeId, clearSelection]);
 
   const handleLeaveConfirm = useCallback(async () => {
     setIsReleasing(true);
@@ -360,7 +378,15 @@ export const Booking: React.FC = () => {
             </div>
           )}
 
-          <SeatLegend />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <SeatLegend />
+            {isRealtimeConnected && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                {t('booking.realtimeLive', 'Live updates')}
+              </span>
+            )}
+          </div>
         </div>
 
         {/* Sidebar */}
@@ -543,6 +569,44 @@ export const Booking: React.FC = () => {
                 className="flex-1 py-3 rounded-lg bg-error text-white text-sm font-semibold hover:opacity-90 transition-colors disabled:opacity-50"
               >
                 {isReleasing ? t('booking.canceling') : t('booking.leave')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Recovered dangling seat-hold prompt ─────────────────────────── */}
+      {!showLeaveConfirm && recoveredHeldSeats.length > 0 && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 backdrop-blur-sm px-4">
+          <div className="bg-surface-container-lowest rounded-2xl shadow-2xl max-w-sm w-full p-6 space-y-4">
+            <h3 className="text-lg font-bold text-on-surface">
+              {t('booking.recoveredHoldTitle', 'Unfinished Seat Hold Found')}
+            </h3>
+            <p className="text-sm text-on-surface-variant leading-relaxed">
+              {t('booking.recoveredHoldDesc', {
+                seats: recoveredHeldSeats.map((s) => s.label).join(', '),
+                defaultValue:
+                  'You still have held seats ({{seats}}) for this showtime. Would you like to keep them or discard and release them?',
+              })}
+            </p>
+            <div className="flex gap-3 pt-2">
+              <button
+                type="button"
+                onClick={discardRecoveredSeats}
+                disabled={isDiscardingRecovered}
+                className="flex-1 py-3 rounded-lg border border-error/40 text-error text-sm font-semibold hover:bg-error/10 transition-colors disabled:opacity-50"
+              >
+                {isDiscardingRecovered
+                  ? t('booking.releasingSeats', 'Releasing...')
+                  : t('booking.discardSeats', 'Discard & Release')}
+              </button>
+              <button
+                type="button"
+                onClick={keepRecoveredSeats}
+                disabled={isDiscardingRecovered}
+                className="flex-1 py-3 rounded-lg bg-primary text-on-primary text-sm font-semibold hover:opacity-90 transition-colors disabled:opacity-50"
+              >
+                {t('booking.keepSeats', 'Keep Seats')}
               </button>
             </div>
           </div>

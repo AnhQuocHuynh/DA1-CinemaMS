@@ -96,23 +96,56 @@ public class Payment
         UpdatedAt = DateTime.UtcNow;
     }
 
-    public Refund AddRefund(decimal amount, string reason)
+    public decimal GetCommittedRefundAmount() => _refunds
+        .Where(r => r.Status == RefundStatus.PENDING
+                 || r.Status == RefundStatus.APPROVED
+                 || r.Status == RefundStatus.PROCESSED)
+        .Sum(r => r.Amount);
+
+    public decimal GetProcessedRefundAmount() => _refunds
+        .Where(r => r.Status == RefundStatus.APPROVED || r.Status == RefundStatus.PROCESSED)
+        .Sum(r => r.Amount);
+
+    public Refund AddRefund(decimal amount, string reason, string? idempotencyKey = null)
+    {
+        if (amount <= 0)
+            throw new InvalidOperationException("Refund amount must be greater than zero.");
+
+        if (Status != PaymentStatus.COMPLETED && Status != PaymentStatus.PARTIALLY_REFUNDED)
+            throw new InvalidOperationException("Can only refund completed payments.");
+
+        if (GetCommittedRefundAmount() + amount > Amount)
+            throw new InvalidOperationException("Refund amount exceeds remaining refundable payment amount.");
+
+        var refund = new Refund(Id, amount, reason, idempotencyKey);
+        _refunds.Add(refund);
+
+        UpdatedAt = DateTime.UtcNow;
+        return refund;
+    }
+
+    public void ValidateApprovalCapacity(Refund refund)
     {
         if (Status != PaymentStatus.COMPLETED && Status != PaymentStatus.PARTIALLY_REFUNDED)
             throw new InvalidOperationException("Can only refund completed payments.");
 
-        decimal totalRefunded = _refunds
-            .Where(r => r.Status == RefundStatus.APPROVED || r.Status == RefundStatus.PROCESSED)
+        decimal otherRefunded = _refunds
+            .Where(r => !ReferenceEquals(r, refund)
+                     && (r.Id == 0 || r.Id != refund.Id)
+                     && (r.Status == RefundStatus.APPROVED || r.Status == RefundStatus.PROCESSED))
             .Sum(r => r.Amount);
 
-        if (totalRefunded + amount > Amount)
-            throw new InvalidOperationException("Refund amount exceeds payment amount.");
+        if (otherRefunded + refund.Amount > Amount)
+            throw new InvalidOperationException("Approving this refund would exceed the payment amount.");
+    }
 
-        var refund = new Refund(Id, amount, reason);
-        _refunds.Add(refund);
-        
+    public void SupersedePendingRefunds()
+    {
+        foreach (var pending in _refunds.Where(r => r.Status == RefundStatus.PENDING))
+        {
+            pending.Reject();
+        }
         UpdatedAt = DateTime.UtcNow;
-        return refund;
     }
 
     public void MarkAsRefunded()

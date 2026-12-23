@@ -39,11 +39,16 @@ services:
     url: ${FACILITY_SERVICE_URL:http://localhost:5002}
   rental:
     url: ${RENTAL_SERVICE_URL:http://localhost:8086}
+  notification:
+    url: ${NOTIFICATION_SERVICE_URL:http://localhost:5004}
 
 showtime:
   lifecycle:
     enabled: ${SHOWTIME_LIFECYCLE_ENABLED:true}
     interval-ms: ${SHOWTIME_LIFECYCLE_INTERVAL_MS:60000}
+  hold-cleanup:
+    enabled: ${SHOWTIME_HOLD_CLEANUP_ENABLED:true}
+    interval-ms: ${SHOWTIME_HOLD_CLEANUP_INTERVAL_MS:15000}
 
 logging:
   pattern:

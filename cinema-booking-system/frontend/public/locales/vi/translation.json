@@ -46,7 +46,15 @@
     "stay": "Ở lại",
     "leave": "Rời đi",
     "canceling": "Đang hủy...",
-    "screen": "MÀN HÌNH"
+    "screen": "MÀN HÌNH",
+    "realtimeLive": "Cập nhật trực tiếp",
+    "seatsTakenRealtime": "Ghế {{seats}} vừa được khách khác chọn.",
+    "seatsExpiredRealtime": "Thời gian giữ ghế {{seats}} đã hết hạn.",
+    "recoveredHoldTitle": "Phát hiện ghế đang giữ",
+    "recoveredHoldDesc": "Bạn vẫn đang giữ các ghế ({{seats}}) cho suất chiếu này. Bạn muốn tiếp tục giữ hay hủy và giải phóng ghế?",
+    "keepSeats": "Giữ ghế",
+    "discardSeats": "Hủy & Giải phóng",
+    "releasingSeats": "Đang giải phóng..."
   },
   "movieDetails": {
     "error": {
@@ -655,7 +663,8 @@
     "deltaFromYesterday": "{{delta}} so với hôm qua",
     "statusCancelled": "Đã hủy",
     "statusPending": "Chờ xử lý",
-    "statusValidated": "Đã xác nhận"
+    "statusValidated": "Đã xác nhận",
+    "live": "Trực tiếp"
   },
   "staffCounterBooking": {
     "errorInvalidShowtime": "Vui lòng chọn suất chiếu hợp lệ.",
@@ -703,6 +712,8 @@
     "errorHoldSeat": "Không thể cập nhật giữ ghế. Ghế có thể vừa được người khác đặt.",
     "errorPrintReceipt": "Không thể xuất file PDF vé.",
     "liveSync": "Đồng bộ trực tiếp (5s)",
+    "liveRealtime": "Trực tiếp",
+    "liveSyncFallback": "Đang đồng bộ (30s)",
     "removeVoucher": "Gỡ mã giảm giá",
     "seatsNoLongerAvailable": "Ghế {{seats}} không còn trống và đã được bỏ chọn.",
     "subtotal": "Tạm tính",

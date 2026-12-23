@@ -31,6 +31,7 @@ import { formatVND, parseVND } from '../../utils/formatters';
 import { canCustomerCancelConfirmed } from '../../utils/rentalUtils';
 import { useTranslation } from 'react-i18next';
 import { BackendOrder } from '../../types/booking';
+import { PushNotificationPayload } from '../../types/notification';
 import { RentalView, RentalStatus } from '../../types/rental';
 
 const STATUS_BADGES: Record<string, { labelKey: string; className: string }> = {
@@ -206,6 +207,35 @@ export const UserDashboard: React.FC = () => {
   useEffect(() => {
     fetchOrders();
     fetchRentalsAndLookups();
+  }, [user]);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    const numericUserId = typeof user.id === 'number' ? user.id : parseInt(String(user.id), 10);
+    if (isNaN(numericUserId)) return;
+
+    const handlePushNotification = (e: Event) => {
+      const payload = (e as CustomEvent<PushNotificationPayload>).detail;
+      if (!payload) return;
+      if (
+        payload.type === 'BOOKING_CONFIRMATION' ||
+        payload.type === 'BOOKING_CANCELLED' ||
+        payload.type === 'PAYMENT_FAILED' ||
+        payload.type === 'ORDER_REFUNDED'
+      ) {
+        bookingService
+          .getUserOrders(numericUserId)
+          .then((userOrders) => setOrders(userOrders))
+          .catch(() => {
+            // ignore background refresh error
+          });
+      }
+    };
+
+    window.addEventListener('cinema-push-notification', handlePushNotification);
+    return () => {
+      window.removeEventListener('cinema-push-notification', handlePushNotification);
+    };
   }, [user]);
 
   // Movie Tickets Refund Modal Handlers
