@@ -14,8 +14,13 @@ import org.springframework.security.web.SecurityFilterChain;
 
 @Configuration
 @EnableWebSecurity
-@EnableMethodSecurity
 public class BookingSecurityConfig {
+
+    @Configuration
+    @EnableMethodSecurity
+    @ConditionalOnProperty(prefix = "cinema.security.jwt", name = "enabled", havingValue = "true")
+    static class MethodSecurityConfig {
+    }
 
     private final boolean jwtEnabled;
 

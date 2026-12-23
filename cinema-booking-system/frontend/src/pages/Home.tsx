@@ -6,6 +6,7 @@ import {
   Film,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   Sparkles,
   TrendingUp,
   SlidersHorizontal,
@@ -15,7 +16,7 @@ import {
   Compass,
 } from 'lucide-react';
 import { RatingBadge } from '../components/Review/RatingBadge';
-import { calculateEndTime, formatDuration, movies as mockMovies } from '../utils/movieData';
+import { formatDuration } from '../utils/movieData';
 import { SiteTopNav } from '../components/SiteTopNav';
 import { useMovies } from '../hooks/useMovies';
 import { useRecommendations } from '../hooks/useRecommendations';
@@ -30,7 +31,6 @@ import {
   resolveUserGreetingName,
   sortRecommendationsForDisplay,
 } from '../utils/recommendationPresentation';
-import { Movie } from '../types/movie';
 import genericPoster from '../resources/generic_movie_poster.png';
 
 // ── Helpers to normalise backend movies into a card-friendly shape ──────────
@@ -67,24 +67,6 @@ function backendToCard(m: MovieResponse, t: (key: string) => string): HomeMovieC
       : (new Date(m.releaseDate).setHours(0, 0, 0, 0) > new Date().setHours(0, 0, 0, 0) ? t('home.comingSoon') : t('home.nowShowing')),
     priceLabel: '', // price comes from showtimes, not movie level
     isBackend: true,
-  };
-}
-
-function mockToCard(m: Movie): HomeMovieCard {
-  const firstShow = m.showtimes[0];
-  const endTime = calculateEndTime(firstShow.startTime, m.durationMinutes);
-  return {
-    id: m.id,
-    title: m.title,
-    genre: m.genre,
-    durationMinutes: m.durationMinutes,
-    rating: m.rating,
-    posterUrl: m.posterUrl,
-    backdropUrl: m.backdropUrl,
-    firstShowLabel: `${firstShow.startTime} – ${endTime}`,
-    theaterName: firstShow.theaterName,
-    priceLabel: `$${firstShow.price.toFixed(2)}`,
-    isBackend: false,
   };
 }
 
@@ -129,6 +111,7 @@ export const Home: React.FC = () => {
   const [topKLimit, setTopKLimit] = useState<number>(5); // default k = 5 according to SRS
   const [selectedGenre, setSelectedGenre] = useState<string>('');
   const [selectedCountry, setSelectedCountry] = useState<string>('');
+  const [showRecFilters, setShowRecFilters] = useState<boolean>(false);
 
   // Calculate catalog min and max release years
   const { minCatalogYear, maxCatalogYear } = useMemo(() => {
@@ -279,7 +262,11 @@ export const Home: React.FC = () => {
   );
 
   const isYearFiltered = yearRange[0] > minCatalogYear || yearRange[1] < maxCatalogYear;
-  const hasCriteriaFilters = selectedGenre !== '' || isYearFiltered || selectedCountry !== '';
+  const activeCriteriaCount =
+    (selectedGenre !== '' ? 1 : 0) +
+    (isYearFiltered ? 1 : 0) +
+    (selectedCountry !== '' ? 1 : 0);
+  const hasCriteriaFilters = activeCriteriaCount > 0;
   const hasActiveFilters = hasCriteriaFilters || topKLimit !== 5;
   const greetingName = useMemo(() => resolveUserGreetingName(user), [user]);
 
@@ -294,14 +281,11 @@ export const Home: React.FC = () => {
     eventService.getEvents().then(setEvents).catch(console.error);
   }, []);
 
-  // ── Build a unified card list ────────────────────────────────────────────
-  // Backend movies first, then mock movies below them.
-  // TODO: Remove mockCards once backend data is complete.
-  const allCards: HomeMovieCard[] = useMemo(() => {
-    const backendCards = backendMovies.map(m => backendToCard(m, t));
-    const mockCards = mockMovies.map(mockToCard);
-    return [...backendCards, ...mockCards];
-  }, [backendMovies, t]);
+  // ── Build card list from live backend movies ─────────────────────────────
+  const allCards: HomeMovieCard[] = useMemo(
+    () => backendMovies.map(m => backendToCard(m, t)),
+    [backendMovies, t],
+  );
 
   // ── Search suggestions (uses catalog API) ──
   const [debouncedSearchTerm, setDebouncedSearchTerm] = useState(searchTerm);
@@ -315,7 +299,7 @@ export const Home: React.FC = () => {
   useEffect(() => {
     if (!debouncedSearchTerm.trim()) {
       // Show default top movies if empty
-      const backendSuggestions = backendMovies.slice(0, 3).map((m) => ({
+      const backendSuggestions = backendMovies.slice(0, 6).map((m) => ({
         id: m.id,
         title: m.title,
         genre: m.genres.join(', '),
@@ -323,15 +307,7 @@ export const Home: React.FC = () => {
         imageUrl: m.posterUrl || '',
         url: `/movies/${m.id}`
       }));
-      const mockSuggestions = mockMovies.slice(0, 3).map((m) => ({
-        id: m.id,
-        title: m.title,
-        genre: m.genre,
-        type: 'movie' as const,
-        imageUrl: m.posterUrl || '',
-        url: `/movies/${m.id}`
-      }));
-      setSuggestions([...backendSuggestions, ...mockSuggestions]);
+      setSuggestions(backendSuggestions);
       return;
     }
 
@@ -581,21 +557,50 @@ export const Home: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Clear Filters Button */}
-                  {hasActiveFilters && (
+                  {/* Right controls: Clear Filters + Filter Dropdown Toggle */}
+                  <div className="flex items-center gap-3 ml-auto">
+                    {hasActiveFilters && (
+                      <button
+                        type="button"
+                        onClick={handleResetFilters}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline transition-colors"
+                      >
+                        <RotateCcw size={12} />
+                        {t('home.resetFilters', 'Clear filters')}
+                      </button>
+                    )}
                     <button
                       type="button"
-                      onClick={handleResetFilters}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline transition-colors"
+                      onClick={() => setShowRecFilters((prev) => !prev)}
+                      aria-expanded={showRecFilters}
+                      aria-controls="rec-filter-panel"
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
+                        showRecFilters || hasCriteriaFilters
+                          ? 'bg-primary/10 border-primary/40 text-primary'
+                          : 'bg-surface-container-high border-outline-variant/40 text-on-surface hover:border-primary/40 hover:text-primary'
+                      }`}
                     >
-                      <RotateCcw size={12} />
-                      {t('home.resetFilters', 'Clear filters')}
+                      <SlidersHorizontal size={13} />
+                      <span>{t('home.filterButton', 'Filter')}</span>
+                      {activeCriteriaCount > 0 && (
+                        <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-primary text-on-primary text-[10px] font-bold">
+                          {activeCriteriaCount}
+                        </span>
+                      )}
+                      <ChevronDown
+                        size={14}
+                        className={`transition-transform duration-200 ${showRecFilters ? 'rotate-180' : ''}`}
+                      />
                     </button>
-                  )}
+                  </div>
                 </div>
 
-                {/* Genre, Year, Country Selects */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-outline-variant/20">
+                {/* Genre, Year, Country Selects (collapsed by default) */}
+                {showRecFilters && (
+                <div
+                  id="rec-filter-panel"
+                  className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-outline-variant/20"
+                >
                   {/* Genre Select */}
                   <div>
                     <label className="block text-[11px] font-semibold uppercase tracking-wider text-on-surface-variant mb-1">
@@ -692,6 +697,7 @@ export const Home: React.FC = () => {
                     </select>
                   </div>
                 </div>
+                )}
 
                 {/* Status / count info */}
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-on-surface-variant">
@@ -1066,61 +1072,6 @@ export const Home: React.FC = () => {
               </div>
             </>
           )}
-
-          {/* ── Mock movies section (remove this block when backend is complete) ── */}
-          {/* TODO: REMOVE THIS ENTIRE BLOCK once backend movie data is sufficient */}
-          <div className="flex flex-wrap items-center gap-2 mb-4">
-            <Star size={16} className="text-amber-500" />
-            <span className="text-xs font-bold tracking-widest uppercase text-amber-600">Featured Showcase</span>
-            <span className="text-[10px] text-on-surface-variant sm:ml-2">(mock data – remove later)</span>
-          </div>
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6">
-            {mockMovies.map((movie) => {
-              const firstShow = movie.showtimes[0];
-              const endTime = calculateEndTime(firstShow.startTime, movie.durationMinutes);
-
-              return (
-                <article key={movie.id} className="group rounded-xl overflow-hidden bg-surface-container-lowest border border-outline-variant hover:shadow-xl transition-shadow flex flex-col">
-                  <Link to={`/movies/${movie.id}`}>
-                    <div className="relative aspect-[2/3] overflow-hidden">
-                      <img
-                        src={movie.posterUrl || genericPoster}
-                        alt={movie.title}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                        onError={(e) => {
-                          const target = e.target as HTMLImageElement;
-                          target.onerror = null;
-                          target.src = genericPoster;
-                        }}
-                      />
-                    </div>
-                  </Link>
-
-                  <div className="p-3 sm:p-4 space-y-1.5 sm:space-y-2 flex-1">
-                    <div className="flex items-start justify-between gap-2">
-                      <Link to={`/movies/${movie.id}`} className="font-bold text-sm sm:text-base leading-tight hover:opacity-90 transition-colors line-clamp-2">
-                        {movie.title}
-                      </Link>
-                      <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-600 shrink-0">
-                        <Star size={13} className="fill-amber-400 text-amber-400" /> {movie.rating}
-                      </span>
-                    </div>
-
-                    <p className="text-xs text-on-surface-variant line-clamp-1">{movie.genre} - {formatDuration(movie.durationMinutes)}</p>
-                    <p className="text-xs sm:text-sm text-on-surface-variant truncate">{firstShow.startTime} - {endTime}</p>
-                    <p className="text-xs sm:text-sm text-on-surface-variant truncate">{firstShow.theaterName}</p>
-                    <div className="pt-1 sm:pt-2 flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-sm sm:text-lg font-black">${firstShow.price.toFixed(2)}</span>
-                      <Link to={`/movies/${movie.id}`} className="text-xs sm:text-sm font-semibold text-primary hover:underline min-h-[36px] inline-flex items-center">
-                        {t('home.details')}
-                      </Link>
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-          {/* ── END mock movies ─────────────────────────────────────────── */}
 
           {/* ── Upcoming Events ───────────────────────────────────────── */}
           {events.length > 0 && (
