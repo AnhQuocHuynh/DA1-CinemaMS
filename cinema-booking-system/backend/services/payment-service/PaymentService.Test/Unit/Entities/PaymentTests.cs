@@ -137,6 +137,90 @@ public class PaymentTests
         Assert.Throws<InvalidOperationException>(() => payment.AddRefund(200000m, "too much"));
     }
 
+    [Fact]
+    public void AddRefund_ShouldCountPendingRefunds_AndThrowWhenCombinedExceedsPaymentAmount()
+    {
+        // Arrange
+        var payment = new Payment(1, 42, 180000m, "VND", PaymentMethod.STRIPE);
+        payment.Complete("pi_test", null);
+        payment.AddRefund(100000m, "First pending refund");
+
+        // Act & Assert
+        Assert.Throws<InvalidOperationException>(() => payment.AddRefund(90000m, "Second pending refund exceeds remaining"));
+    }
+
+    [Fact]
+    public void AddRefund_ShouldIgnoreRejectedRefunds_WhenCalculatingRemainingAmount()
+    {
+        // Arrange
+        var payment = new Payment(1, 42, 180000m, "VND", PaymentMethod.STRIPE);
+        payment.Complete("pi_test", null);
+        var rejected = payment.AddRefund(180000m, "Initial rejected request");
+        rejected.Reject();
+
+        // Act
+        var retry = payment.AddRefund(180000m, "Retry after rejection");
+
+        // Assert
+        Assert.Equal(RefundStatus.PENDING, retry.Status);
+        Assert.Equal(180000m, payment.GetCommittedRefundAmount());
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-5000)]
+    public void AddRefund_ShouldThrow_WhenAmountIsZeroOrNegative(decimal invalidAmount)
+    {
+        // Arrange
+        var payment = new Payment(1, 42, 180000m, "VND", PaymentMethod.STRIPE);
+        payment.Complete("pi_test", null);
+
+        // Act & Assert
+        Assert.Throws<InvalidOperationException>(() => payment.AddRefund(invalidAmount, "invalid"));
+    }
+
+    [Fact]
+    public void ValidateApprovalCapacity_ShouldThrow_WhenOtherProcessedRefundsExceedLimit()
+    {
+        // Arrange
+        var payment = new Payment(1, 42, 180000m, "VND", PaymentMethod.STRIPE);
+        payment.Complete("pi_test", null);
+
+        var first = payment.AddRefund(100000m, "First");
+        first.Approve();
+        first.Process();
+        payment.MarkAsRefunded();
+
+        // A conflicting refund (e.g., race/stale pending refund for 100k while 100k is already processed)
+        var otherPayment = new Payment(2, 42, 180000m, "VND", PaymentMethod.STRIPE);
+        otherPayment.Complete("pi_other", null);
+        var conflictingRefund = otherPayment.AddRefund(100000m, "Exceeds 180k total");
+
+        // Act & Assert
+        Assert.Throws<InvalidOperationException>(() => payment.ValidateApprovalCapacity(conflictingRefund));
+    }
+
+    [Fact]
+    public void SupersedePendingRefunds_ShouldRejectPendingRefunds_AndPreserveProcessedRefunds()
+    {
+        // Arrange
+        var payment = new Payment(1, 42, 180000m, "VND", PaymentMethod.STRIPE);
+        payment.Complete("pi_test", null);
+        var processed = payment.AddRefund(90000m, "Processed partial");
+        processed.Approve();
+        processed.Process();
+        payment.MarkAsRefunded();
+        var pending = payment.AddRefund(90000m, "Stale pending");
+
+        // Act
+        payment.SupersedePendingRefunds();
+
+        // Assert
+        Assert.Equal(RefundStatus.PROCESSED, processed.Status);
+        Assert.Equal(RefundStatus.REJECTED, pending.Status);
+        Assert.Equal(90000m, payment.GetProcessedRefundAmount());
+    }
+
     // ── MarkAsRefunded ────────────────────────────────────────────────────────
 
     [Fact]
@@ -217,5 +301,56 @@ public class PaymentTests
         payment.Complete("pi_test", null);
 
         Assert.Throws<InvalidOperationException>(() => payment.Expire());
+    }
+
+    // ── Refund idempotency & gateway refund ID ────────────────────────────────
+
+    [Fact]
+    public void AddRefund_ShouldTrimAndStoreIdempotencyKey()
+    {
+        var payment = new Payment(1, 42, 180000m, "VND", PaymentMethod.STRIPE);
+        payment.Complete("pi_test", null);
+
+        var refund = payment.AddRefund(90000m, "Partial refund", "  order-refund:1  ");
+
+        Assert.Equal("order-refund:1", refund.IdempotencyKey);
+        Assert.NotNull(refund.UpdatedAt);
+    }
+
+    [Fact]
+    public void SetIdempotencyKey_ShouldSetOnce_AllowSameValue_AndRejectConflictOrEmpty()
+    {
+        var payment = new Payment(1, 42, 180000m, "VND", PaymentMethod.STRIPE);
+        payment.Complete("pi_test", null);
+        var refund = payment.AddRefund(90000m, "Manual refund");
+
+        Assert.Null(refund.IdempotencyKey);
+        Assert.Throws<InvalidOperationException>(() => refund.SetIdempotencyKey("   "));
+
+        refund.SetIdempotencyKey("  refund:10  ");
+        Assert.Equal("refund:10", refund.IdempotencyKey);
+
+        // Same normalized key is idempotent
+        var sameEx = Record.Exception(() => refund.SetIdempotencyKey("refund:10"));
+        Assert.Null(sameEx);
+
+        // Different key throws
+        Assert.Throws<InvalidOperationException>(() => refund.SetIdempotencyKey("refund:99"));
+    }
+
+    [Fact]
+    public void Process_ShouldStoreGatewayRefundIdAndTimestamp()
+    {
+        var payment = new Payment(1, 42, 180000m, "VND", PaymentMethod.STRIPE);
+        payment.Complete("pi_test", null);
+        var refund = payment.AddRefund(90000m, "Partial refund", "order-refund:1");
+
+        refund.Approve();
+        refund.Process("  re_12345  ");
+
+        Assert.Equal(RefundStatus.PROCESSED, refund.Status);
+        Assert.Equal("re_12345", refund.GatewayRefundId);
+        Assert.NotNull(refund.ProcessedAt);
+        Assert.NotNull(refund.UpdatedAt);
     }
 }

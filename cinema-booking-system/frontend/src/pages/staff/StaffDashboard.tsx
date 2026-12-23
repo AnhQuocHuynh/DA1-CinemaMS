@@ -4,6 +4,7 @@ import { Camera, Clock, TrendingUp, Ticket } from 'lucide-react';
 import { staffService } from '../../services/staffService';
 import { StaffLayout } from '../../components/staff/StaffLayout';
 import { StaffBookingListItem, StaffDashboardSummary } from '../../types/staff';
+import { useNotificationStore } from '../../store/notificationStore';
 import { useTranslation } from 'react-i18next';
 
 export interface StaffDashboardProps {
@@ -17,6 +18,7 @@ export const StaffDashboard: React.FC<StaffDashboardProps> = ({
 }) => {
   const navigate = useNavigate();
   const { t } = useTranslation();
+  const isRealtimeConnected = useNotificationStore((s) => s.isConnected);
 
   const [dashboardData, setDashboardData] = useState<StaffDashboardSummary | null>(initialDashboardData);
   const [bookingsList, setBookingsList] = useState<StaffBookingListItem[]>(initialBookings);
@@ -78,6 +80,33 @@ export const StaffDashboard: React.FC<StaffDashboardProps> = ({
       }
     };
     loadData();
+  }, []);
+
+  useEffect(() => {
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+    const refreshSilently = () => {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(async () => {
+        try {
+          const [dashboard, bookings] = await Promise.all([
+            staffService.getStaffDashboard(),
+            staffService.getBookingsList(),
+          ]);
+          setDashboardData(dashboard);
+          setBookingsList(bookings);
+        } catch {
+          // ignore background refresh error
+        }
+      }, 400);
+    };
+
+    window.addEventListener('cinema-booking-activity', refreshSilently);
+    window.addEventListener('cinema-signalr-reconnected', refreshSilently);
+    return () => {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      window.removeEventListener('cinema-booking-activity', refreshSilently);
+      window.removeEventListener('cinema-signalr-reconnected', refreshSilently);
+    };
   }, []);
 
   return (
@@ -170,6 +199,12 @@ export const StaffDashboard: React.FC<StaffDashboardProps> = ({
             <h2 className="text-xl sm:text-2xl font-bold text-on-surface mb-4 sm:mb-6 flex items-center gap-2">
               <Ticket className="w-5 h-5 sm:w-6 sm:h-6 text-primary" />
               {t('staffDashboard.recentBookings', 'Recent Bookings')}
+              {isRealtimeConnected && (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                  {t('staffDashboard.live', 'Live')}
+                </span>
+              )}
             </h2>
 
             {/* Mobile Cards (< md) */}

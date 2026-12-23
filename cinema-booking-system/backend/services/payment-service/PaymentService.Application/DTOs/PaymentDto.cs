@@ -11,7 +11,9 @@ public record RefundDto(
     string Reason,
     RefundStatus Status,
     DateTime? ProcessedAt,
-    DateTime CreatedAt
+    DateTime CreatedAt,
+    string? GatewayRefundId = null,
+    string? IdempotencyKey = null
 );
 
 public record PaymentDto(

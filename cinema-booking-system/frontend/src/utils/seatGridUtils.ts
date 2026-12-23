@@ -119,6 +119,8 @@ export const groupSeatsByRow = (apiSeats: ShowtimeSeatResponse[]): SeatRow[] => 
       columnSpan: s.columnSpan || 1,
       price: parseVND(s.price),
       isPathway: s.pathway || s.isPathway,
+      heldByUserId: s.heldByUserId ?? null,
+      holdTtlSeconds: s.holdTtlSeconds ?? null,
     };
 
     if (!rowMap.has(s.rowLabel)) {

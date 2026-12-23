@@ -1,15 +1,7 @@
 using CinemaBooking.Shared.Hosting.Extensions;
-using OpenTelemetry.Resources;
-using OpenTelemetry.Trace;
-using OpenTelemetry.Metrics;
-using OpenTelemetry.Logs;
 using PaymentService.Application;
 using PaymentService.Infrastructure;
 using PaymentService.Presentation.Middleware;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.IdentityModel.Tokens;
-using System.Security.Claims;
-using System.Text.Json;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -48,11 +40,14 @@ builder.Services.AddAuthorization();
 // ── Health Checks ──────────────────────────────────────────────────────────
 builder.Services.AddHealthChecks();
 
-// ── CORS (development) ────────────────────────────────────────────────────
+// ── CORS ──────────────────────────────────────────────────────────────────
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
+    ?? new[] { "http://localhost:3000", "http://localhost:5173" };
+
 builder.Services.AddCors(options =>
 {
     options.AddDefaultPolicy(policy =>
-        policy.AllowAnyOrigin().AllowAnyMethod().AllowAnyHeader());
+        policy.WithOrigins(allowedOrigins).AllowAnyMethod().AllowAnyHeader());
 });
 
 // OpenTelemetry Observability

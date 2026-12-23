@@ -3,6 +3,7 @@ package com.uit.cinema.showtime.service.Impl;
 import com.uit.cinema.core.exception.CustomException;
 import com.uit.cinema.showtime.entity.ShowtimeSeat;
 import com.uit.cinema.showtime.repository.ShowtimeSeatRepository;
+import com.uit.cinema.showtime.service.SeatRealtimePublisher;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -36,6 +37,9 @@ class SeatLockingServiceImplTest {
     @Mock
     private ShowtimeSeatRepository showtimeSeatRepository;
 
+    @Mock
+    private SeatRealtimePublisher seatRealtimePublisher;
+
     @InjectMocks
     private SeatLockingServiceImpl seatLockingService;
 
@@ -53,6 +57,14 @@ class SeatLockingServiceImplTest {
         assertEquals(1L, seat.getHeldByUserId());
         assertNotNull(seat.getHoldExpiresAt());
         verify(showtimeSeatRepository).save(seat);
+        verify(seatRealtimePublisher).publishSeatsUpdated(argThat(event ->
+            event.showtimeId().equals(1L)
+                && "HELD".equals(event.eventType())
+                && event.seats().size() == 1
+                && event.seats().get(0).seatId().equals(10L)
+                && "holding".equals(event.seats().get(0).status())
+                && Long.valueOf(1L).equals(event.seats().get(0).heldByUserId())
+        ));
     }
 
     @Test
@@ -140,6 +152,12 @@ class SeatLockingServiceImplTest {
 
         assertEquals(ShowtimeSeat.SeatStatus.AVAILABLE, seat.getStatus());
         verify(showtimeSeatRepository).save(seat);
+        verify(seatRealtimePublisher).publishSeatsUpdated(argThat(event ->
+            event.showtimeId().equals(1L)
+                && "RELEASED".equals(event.eventType())
+                && event.seats().size() == 1
+                && "available".equals(event.seats().get(0).status())
+        ));
     }
 
     @Test
@@ -171,6 +189,14 @@ class SeatLockingServiceImplTest {
         assertEquals(1L, seat.getHeldByUserId());
         assertNotNull(seat.getHoldExpiresAt());
         verify(showtimeSeatRepository).save(seat);
+        verify(seatRealtimePublisher).publishSeatsUpdated(argThat(event ->
+            event.showtimeId().equals(1L)
+                && "HELD".equals(event.eventType())
+                && event.seats().size() == 1
+                && event.seats().get(0).seatId().equals(10L)
+                && "holding".equals(event.seats().get(0).status())
+                && Long.valueOf(1L).equals(event.seats().get(0).heldByUserId())
+        ));
     }
 
     @Test
@@ -223,6 +249,12 @@ class SeatLockingServiceImplTest {
 
         assertEquals(ShowtimeSeat.SeatStatus.AVAILABLE, seat.getStatus());
         verify(showtimeSeatRepository).save(seat);
+        verify(seatRealtimePublisher).publishSeatsUpdated(argThat(event ->
+            event.showtimeId().equals(1L)
+                && "RELEASED".equals(event.eventType())
+                && event.seats().size() == 1
+                && "available".equals(event.seats().get(0).status())
+        ));
     }
 
     private ShowtimeSeat availableSeat() {

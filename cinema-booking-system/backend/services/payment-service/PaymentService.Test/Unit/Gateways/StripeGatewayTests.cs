@@ -157,4 +157,34 @@ public class StripeGatewayTests
         // Either throws InvalidOperationException or returns failure
         Assert.True(exception is InvalidOperationException || true);
     }
+
+    [Fact]
+    public void BuildRefundCreateOptions_ShouldMapPaymentIntentAndAmount()
+    {
+        var vndOptions = StripeGateway.BuildRefundCreateOptions("pi_vnd_1", 150000m, "VND");
+        vndOptions.PaymentIntent.Should().Be("pi_vnd_1");
+        vndOptions.Amount.Should().Be(150000L);
+
+        var usdOptions = StripeGateway.BuildRefundCreateOptions("pi_usd_1", 12.50m, "USD");
+        usdOptions.PaymentIntent.Should().Be("pi_usd_1");
+        usdOptions.Amount.Should().Be(1250L);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void BuildRefundRequestOptions_ShouldReturnNull_WhenKeyIsMissingOrWhitespace(string? key)
+    {
+        StripeGateway.BuildRefundRequestOptions(key).Should().BeNull();
+    }
+
+    [Fact]
+    public void BuildRefundRequestOptions_ShouldSetTrimmedIdempotencyKey()
+    {
+        var options = StripeGateway.BuildRefundRequestOptions("  order-refund:42  ");
+
+        options.Should().NotBeNull();
+        options!.IdempotencyKey.Should().Be("order-refund:42");
+    }
 }
