@@ -44,6 +44,13 @@ public class MovieServiceImpl implements MovieService {
     }
 
     @Override
+    public List<MovieResponse> getAllMovies() {
+        return movieRepository.findAllByOrderByReleaseDateDesc().stream()
+                .map(movieMapper::toResponse)
+                .collect(Collectors.toList());
+    }
+
+    @Override
     public MovieResponse getMovieById(Long id) {
         Movie movie = getMovieEntityById(id);
         return movieMapper.toResponse(movie);

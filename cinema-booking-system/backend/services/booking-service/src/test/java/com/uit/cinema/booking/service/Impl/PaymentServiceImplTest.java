@@ -4,6 +4,7 @@ import com.uit.cinema.booking.entity.Order;
 import com.uit.cinema.booking.outbox.BookingOutboxEventWriter;
 import com.uit.cinema.booking.repository.OrderRepository;
 import com.uit.cinema.booking.repository.TicketRepository;
+import com.uit.cinema.booking.repository.VoucherRepository;
 import com.uit.cinema.booking.service.TicketGenerationService;
 import com.uit.cinema.core.exception.CustomException;
 import com.uit.cinema.showtime.service.SeatReservationService;
@@ -29,6 +30,8 @@ class PaymentServiceImplTest {
     private OrderRepository orderRepository;
     @Mock
     private TicketRepository ticketRepository;
+    @Mock
+    private VoucherRepository voucherRepository;
     @Mock
     private TicketGenerationService ticketGenerationService;
     @Mock

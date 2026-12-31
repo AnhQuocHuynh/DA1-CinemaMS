@@ -41,6 +41,15 @@ class CatalogSecurityRouteTest {
     }
 
     @Test
+    void adminAllMoviesRequiresAdmin() throws Exception {
+        mockMvc.perform(get("/api/movies/all")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/movies/all").with(jwt().authorities(new SimpleGrantedAuthority("ROLE_CUSTOMER"))))
+            .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/movies/all").with(jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))))
+            .andExpect(status().isOk());
+    }
+
+    @Test
     void writesRequireAdmin() throws Exception {
         mockMvc.perform(post("/api/movies")).andExpect(status().isUnauthorized());
         mockMvc.perform(post("/api/movies").with(jwt().authorities(new SimpleGrantedAuthority("ROLE_CUSTOMER"))))
@@ -55,6 +64,11 @@ class CatalogSecurityRouteTest {
 
         @GetMapping
         ResponseEntity<Void> read() {
+            return ResponseEntity.ok().build();
+        }
+
+        @GetMapping("/all")
+        ResponseEntity<Void> readAll() {
             return ResponseEntity.ok().build();
         }
 

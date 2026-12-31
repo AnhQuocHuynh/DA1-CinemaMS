@@ -23,9 +23,10 @@ Every message is JSON and has this shape:
 
 | Producer | Exchange | Routing keys | Consumers |
 |---|---|---|---|
-| Catalog | `catalog.events` | `movie.created`, `movie.updated`, `movie.deleted` | Analytics, Recommendation |
-| Booking | `booking.events` | `order.paid`, `order.refunded`, `review.created` | Analytics, Recommendation, Notification |
-| Payment | `payment.events` | `payment.completed`, `payment.failed`, `payment.refunded` | Booking |
+| Catalog | `catalog.events` | `movie.created`, `movie.updated`, `movie.deleted` | Analytics, Recommendation, AI Chatbot |
+| Booking | `booking.events` | `order.created`, `order.paid`, `order.refunded`, `order.cancelled`, `review.created`, `loyalty.points.earned` | Payment (`order.created`, `order.paid`, `order.cancelled`), Analytics (`order.paid`, `order.refunded`), Recommendation (`order.paid`, `order.refunded`, `review.created`), Notification |
+| Payment | `payment.events` | `payment.completed`, `payment.failed`, `payment.refunded`, `order.expired` | Booking, Notification |
+| Keycloak SPI / Identity | `user.events` | `user.registered`, `user.profile.updated`, `user.deleted`, `user.password.reset` | Identity, Notification |
 
 The transactional outbox stores both exchange and routing key. It is the dispatcher, not the domain transaction, that talks to RabbitMQ. Catalog and Booking now have opt-in relays that lock pending rows, retry failures with exponential backoff, and move rows to `FAILED` after ten failed attempts. Delivery is at-least-once, so duplicate handling by `eventId` remains mandatory.
 

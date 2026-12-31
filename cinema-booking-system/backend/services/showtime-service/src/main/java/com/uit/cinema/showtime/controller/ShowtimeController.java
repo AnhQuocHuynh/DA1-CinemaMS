@@ -77,13 +77,9 @@ public class ShowtimeController {
         List<Long> seatIds = ((List<Integer>) request.get("seatIds")).stream().map(Long::valueOf).toList();
         if (userIdResolver.isJwtEnabled()) {
             Long userId = userIdResolver.resolveSelf(requestedUserId);
-            for (Long seatId : seatIds) {
-                seatLockingService.releaseHold(id, seatId, userId);
-            }
+            seatLockingService.releaseHolds(id, seatIds, userId);
         } else {
-            for (Long seatId : seatIds) {
-                seatLockingService.releaseHold(id, seatId);
-            }
+            seatLockingService.releaseHolds(id, seatIds, null);
         }
         return ResponseEntity.ok(ApiResponse.success(null, "Seat holds released successfully"));
     }

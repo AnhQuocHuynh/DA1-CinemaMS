@@ -14,4 +14,5 @@ public interface IPaymentRepository
     Task<(IEnumerable<Payment> Items, int TotalCount)> GetPaginatedAsync(int page, int pageSize, CancellationToken cancellationToken = default);
     Task AddAsync(Payment payment, CancellationToken cancellationToken = default);
     Task<List<(long Id, Guid SagaId)>> ClaimExpiredPaymentsAsync(DateTime cutoff, int batchSize = 50, CancellationToken cancellationToken = default);
+    Task<List<(long Id, Guid SagaId)>> ClaimExpiredPendingPaymentsAsync(DateTime cutoff, int batchSize = 50, CancellationToken cancellationToken = default);
 }

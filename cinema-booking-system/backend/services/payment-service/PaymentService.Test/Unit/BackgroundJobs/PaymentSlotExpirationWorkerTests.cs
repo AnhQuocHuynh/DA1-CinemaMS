@@ -48,9 +48,14 @@ public class PaymentSlotExpirationWorkerTests
         var configValues = new Dictionary<string, string?>
         {
             { "Payment:ExpirationCheckIntervalSeconds", "30" },
-            { "Payment:SlotTimeoutMinutes", "10" }
+            { "Payment:SlotTimeoutMinutes", "10" },
+            { "Payment:PendingTimeoutMinutes", "35" }
         };
         _configuration = new ConfigurationBuilder().AddInMemoryCollection(configValues).Build();
+
+        _paymentRepositoryMock
+            .Setup(r => r.ClaimExpiredPendingPaymentsAsync(It.IsAny<DateTime>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<(long Id, Guid SagaId)>());
     }
 
     [Fact]
@@ -157,5 +162,35 @@ public class PaymentSlotExpirationWorkerTests
         // Assert — default fallback should also be 10 minutes
         capturedCutoff.Should().BeOnOrAfter(beforeCall.AddMinutes(-10).AddSeconds(-1));
         capturedCutoff.Should().BeOnOrBefore(afterCall.AddMinutes(-10).AddSeconds(1));
+    }
+
+    [Fact]
+    public async Task ProcessExpiredSlotsAsync_ShouldUsePendingCutoff35MinutesAgoAndPublish()
+    {
+        var pendingSaga = Guid.NewGuid();
+        DateTime capturedPendingCutoff = DateTime.MinValue;
+
+        _paymentRepositoryMock
+            .Setup(r => r.ClaimExpiredPaymentsAsync(It.IsAny<DateTime>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<(long Id, Guid SagaId)>());
+        _paymentRepositoryMock
+            .Setup(r => r.ClaimExpiredPendingPaymentsAsync(It.IsAny<DateTime>(), 50, It.IsAny<CancellationToken>()))
+            .Callback<DateTime, int, CancellationToken>((cutoff, _, _) => capturedPendingCutoff = cutoff)
+            .ReturnsAsync(new List<(long Id, Guid SagaId)> { (201L, pendingSaga) });
+
+        var worker = new PaymentSlotExpirationWorker(_scopeFactoryMock.Object, _loggerMock.Object, _configuration);
+
+        var beforeCall = DateTime.UtcNow;
+        var processedCount = await worker.ProcessExpiredSlotsAsync(CancellationToken.None);
+        var afterCall = DateTime.UtcNow;
+
+        processedCount.Should().Be(1);
+        capturedPendingCutoff.Should().BeOnOrAfter(beforeCall.AddMinutes(-35).AddSeconds(-1));
+        capturedPendingCutoff.Should().BeOnOrBefore(afterCall.AddMinutes(-35).AddSeconds(1));
+        _publishEndpointMock.Verify(
+            p => p.Publish(
+                It.Is<PaymentSlotExpired>(e => e.CorrelationId == pendingSaga),
+                It.IsAny<CancellationToken>()),
+            Times.Once);
     }
 }

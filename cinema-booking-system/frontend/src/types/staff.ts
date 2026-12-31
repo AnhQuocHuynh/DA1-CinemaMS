@@ -2,6 +2,8 @@ export interface StaffDashboardSummary {
   todayBookings: number;
   totalTicketsSold: number;
   peakHour: string;
+  bookingsDelta?: number;
+  ticketsDelta?: number;
 }
 
 export interface StaffBookingListItem {
@@ -12,22 +14,27 @@ export interface StaffBookingListItem {
   time: string;
   showtime: string;
   seats: number;
-  status: 'confirmed' | 'pending' | 'validated';
+  status: 'confirmed' | 'pending' | 'cancelled' | 'validated';
 }
 
 export interface StaffValidationStats {
   totalValidated: number;
   pendingCheckIns: number;
+  expiredTickets?: number;
   totalBookings: number;
   validatorsOnline: number;
+  validatedDelta?: number;
+  validatedDeltaPercent?: number;
 }
 
 export interface StaffBookingValidation {
   id: string;
+  orderId?: number;
+  seatLabel?: string;
   customerName: string;
   movieTitle: string;
   showtime: string;
-  status: 'pending' | 'validated';
+  status: 'pending' | 'validated' | 'expired' | 'cancelled';
 }
 
 export interface StaffScanResult {

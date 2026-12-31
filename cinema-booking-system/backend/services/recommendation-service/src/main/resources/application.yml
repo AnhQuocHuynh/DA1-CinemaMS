@@ -9,6 +9,8 @@ spring:
     username: ${SPRING_DATASOURCE_USERNAME:postgres}
     password: ${SPRING_DATASOURCE_PASSWORD:123}
     driver-class-name: org.postgresql.Driver
+    hikari:
+      initialization-fail-timeout: ${RECOMMENDATION_DB_INIT_FAIL_TIMEOUT_MS:60000}
   jpa:
     hibernate:
       ddl-auto: update
@@ -39,6 +41,7 @@ recommendation:
     username: ${SPRING_NEO4J_AUTHENTICATION_USERNAME:neo4j}
     password: ${SPRING_NEO4J_AUTHENTICATION_PASSWORD:cinema_graph_2026}
     max-connection-pool-size: ${RECOMMENDATION_NEO4J_MAX_CONNECTION_POOL_SIZE:20}
+    schema-init-retry-ms: ${RECOMMENDATION_NEO4J_SCHEMA_INIT_RETRY_MS:5000}
   messaging:
     enabled: ${RECOMMENDATION_MESSAGING_ENABLED:false}
     catalog-queue: ${RECOMMENDATION_CATALOG_QUEUE:recommendation.catalog.v1}

@@ -31,4 +31,9 @@ public class EmptyAnalyticsReadModelRepository implements AnalyticsReadModelRepo
     public List<PopularMovieMetric> popularMovies(LocalDateTime from, LocalDateTime to, int limit) {
         return List.of();
     }
+
+    @Override
+    public Map<String, Long> movieBookingCounts() {
+        return Map.of();
+    }
 }

@@ -109,4 +109,34 @@ class JdbcAnalyticsReadModelRepositoryTest {
                 assertThat(movie.ticketsSold()).isEqualTo(2);
             });
     }
+
+    @Test
+    void movieBookingCountsSumsPaidOrdersPerMovieAndIgnoresNonPaidOrders() {
+        jdbcTemplate.update("""
+            INSERT INTO analytics_contents (content_type, content_id, title, poster_url, active)
+            VALUES ('MOVIE', 6, 'Other Movie', 'poster2.jpg', TRUE)
+            """);
+        jdbcTemplate.update("""
+            INSERT INTO analytics_showtimes (showtime_id, movie_id, event_id, room_id, start_time, status)
+            VALUES (8, 5, NULL, 3, ?, 'SCHEDULED'),
+                   (9, 6, NULL, 3, ?, 'SCHEDULED')
+            """, LocalDateTime.of(2026, 7, 3, 12, 0), LocalDateTime.of(2026, 7, 3, 15, 0));
+        jdbcTemplate.update("""
+            INSERT INTO analytics_orders
+                (order_id, user_id, showtime_id, status, final_amount, seat_ids_snapshot, seat_count, created_at, updated_at)
+            VALUES
+                (100, 10, 8, 'PAID', 100000.00, '103', 3, ?, ?),
+                (101, 10, 8, 'CANCELLED', 50000.00, '104', 4, ?, ?),
+                (102, 10, 9, 'PENDING', 75000.00, '105', 1, ?, ?)
+            """,
+            LocalDateTime.of(2026, 7, 3, 10, 0), LocalDateTime.of(2026, 7, 3, 10, 1),
+            LocalDateTime.of(2026, 7, 3, 10, 2), LocalDateTime.of(2026, 7, 3, 10, 3),
+            LocalDateTime.of(2026, 7, 3, 10, 4), LocalDateTime.of(2026, 7, 3, 10, 5)
+        );
+
+        Map<String, Long> counts = repository.movieBookingCounts();
+
+        assertThat(counts).containsEntry("5", 5L);
+        assertThat(counts).doesNotContainKey("6");
+    }
 }

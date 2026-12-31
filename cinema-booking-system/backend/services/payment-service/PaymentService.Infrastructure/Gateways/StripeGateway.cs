@@ -211,24 +211,42 @@ public class StripeGateway : IPaymentGateway
         }
     }
 
-    public async Task<RefundResult> RefundAsync(string transactionId, decimal amount, string currency)
+    public static RefundCreateOptions BuildRefundCreateOptions(string transactionId, decimal amount, string currency)
+    {
+        return new RefundCreateOptions
+        {
+            PaymentIntent = transactionId,
+            Amount = ConvertToSmallestUnit(amount, currency),
+            Reason = RefundReasons.RequestedByCustomer
+        };
+    }
+
+    public static RequestOptions? BuildRefundRequestOptions(string? idempotencyKey)
+    {
+        return string.IsNullOrWhiteSpace(idempotencyKey)
+            ? null
+            : new RequestOptions { IdempotencyKey = idempotencyKey.Trim() };
+    }
+
+    public async Task<RefundResult> RefundAsync(
+        string transactionId,
+        decimal amount,
+        string currency,
+        string? idempotencyKey = null,
+        CancellationToken cancellationToken = default)
     {
         try
         {
-            var options = new RefundCreateOptions
-            {
-                PaymentIntent = transactionId,
-                Amount = ConvertToSmallestUnit(amount, currency),
-                Reason = RefundReasons.RequestedByCustomer
-            };
+            var options = BuildRefundCreateOptions(transactionId, amount, currency);
+            var requestOptions = BuildRefundRequestOptions(idempotencyKey);
 
             var service = new RefundService();
-            var refund = await service.CreateAsync(options);
+            var refund = await service.CreateAsync(options, requestOptions, cancellationToken);
 
             if (refund.Status == "succeeded" || refund.Status == "pending")
             {
-                _logger.LogInformation("Stripe refund created for transaction {TransactionId}", transactionId);
-                return new RefundResult(true, null);
+                _logger.LogInformation("Stripe refund {RefundId} created for transaction {TransactionId}", refund.Id, transactionId);
+                return new RefundResult(true, null, refund.Id);
             }
 
             _logger.LogWarning("Stripe refund failed for transaction {TransactionId}. Status: {Status}", transactionId, refund.Status);

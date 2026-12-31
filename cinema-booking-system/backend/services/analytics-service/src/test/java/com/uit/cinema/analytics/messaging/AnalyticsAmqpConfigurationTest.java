@@ -16,7 +16,8 @@ class AnalyticsAmqpConfigurationTest {
         contextRunner.run(context -> {
             assertThat(context).hasNotFailed();
             assertThat(context).hasBean("analyticsMovieEventsBinding");
-            assertThat(context).hasBean("analyticsOrderEventsBinding");
+            assertThat(context).hasBean("analyticsOrderPaidEventsBinding");
+            assertThat(context).hasBean("analyticsOrderRefundedEventsBinding");
             assertThat(context).hasBean("analyticsCatalogDeadLetterBinding");
             assertThat(context).hasBean("analyticsBookingDeadLetterBinding");
         });

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useToast } from '../../../contexts/ToastContext';
 import { movieService } from '../../../services/movieService';
 import { Trash2, Plus } from 'lucide-react';
@@ -9,6 +10,7 @@ interface GenreManagementModalProps {
 }
 
 export const GenreManagementModal: React.FC<GenreManagementModalProps> = ({ isOpen, onClose }) => {
+  const { t } = useTranslation();
   const { addToast } = useToast();
   const [genres, setGenres] = useState<{ id: number; name: string }[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -26,7 +28,7 @@ export const GenreManagementModal: React.FC<GenreManagementModalProps> = ({ isOp
       const data = await movieService.getGenres();
       setGenres(data);
     } catch (err: any) {
-      addToast(err?.message || 'Failed to load genres', 'error');
+      addToast(err?.message || t('adminGenreModal.loadError', 'Failed to load genres'), 'error');
     } finally {
       setIsLoading(false);
     }
@@ -38,23 +40,23 @@ export const GenreManagementModal: React.FC<GenreManagementModalProps> = ({ isOp
 
     try {
       await movieService.createGenre(newGenre.trim());
-      addToast('Genre added successfully', 'success');
+      addToast(t('adminGenreModal.addSuccess', 'Genre added successfully'), 'success');
       setNewGenre('');
       loadGenres();
     } catch (err: any) {
-      addToast(err?.message || 'Failed to add genre', 'error');
+      addToast(err?.message || t('adminGenreModal.addError', 'Failed to add genre'), 'error');
     }
   };
 
   const handleDelete = async (id: number) => {
-    if (!window.confirm('Are you sure you want to delete this genre?')) return;
+    if (!window.confirm(t('adminGenreModal.deleteConfirm', 'Are you sure you want to delete this genre?'))) return;
 
     try {
       await movieService.deleteGenre(id);
-      addToast('Genre deleted successfully', 'success');
+      addToast(t('adminGenreModal.deleteSuccess', 'Genre deleted successfully'), 'success');
       loadGenres();
     } catch (err: any) {
-      addToast(err?.message || 'Failed to delete genre. It might be used in a movie.', 'error');
+      addToast(err?.message || t('adminGenreModal.deleteError', 'Failed to delete genre. It might be used in a movie.'), 'error');
     }
   };
 
@@ -64,8 +66,8 @@ export const GenreManagementModal: React.FC<GenreManagementModalProps> = ({ isOp
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-fade-in">
       <div className="bg-surface-container-lowest w-full max-w-md rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[80vh]">
         <div className="px-6 py-4 border-b border-surface-container flex items-center justify-between bg-surface-container-low/50">
-          <h2 className="text-xl font-bold text-on-surface">Manage Genres</h2>
-          <button onClick={onClose} className="text-on-surface-variant hover:text-error transition-colors p-1 rounded-md hover:bg-surface-container">
+          <h2 className="text-xl font-bold text-on-surface">{t('adminGenreModal.title', 'Manage Genres')}</h2>
+          <button onClick={onClose} aria-label={t('common.close', 'Close')} className="text-on-surface-variant hover:text-error transition-colors p-1 rounded-md hover:bg-surface-container">
             ✕
           </button>
         </div>
@@ -76,8 +78,8 @@ export const GenreManagementModal: React.FC<GenreManagementModalProps> = ({ isOp
               type="text" 
               value={newGenre}
               onChange={(e) => setNewGenre(e.target.value)}
-              placeholder="New genre name..."
-              className="flex-1 bg-surface-container-highest border-none rounded-lg p-3 text-sm focus:ring-1 focus:ring-primary outline-none"
+              placeholder={t('adminGenreModal.placeholder', 'New genre name...')}
+              className="flex-1 bg-surface-container-highest border-none rounded-lg p-3 text-sm text-on-surface focus:ring-1 focus:ring-primary outline-none"
             />
             <button 
               type="submit" 
@@ -89,9 +91,9 @@ export const GenreManagementModal: React.FC<GenreManagementModalProps> = ({ isOp
           </form>
 
           {isLoading ? (
-            <div className="text-center py-4 text-on-surface-variant">Loading genres...</div>
+            <div className="text-center py-4 text-on-surface-variant">{t('adminGenreModal.loading', 'Loading genres...')}</div>
           ) : genres.length === 0 ? (
-            <div className="text-center py-4 text-on-surface-variant">No genres found.</div>
+            <div className="text-center py-4 text-on-surface-variant">{t('adminGenreModal.empty', 'No genres found.')}</div>
           ) : (
             <div className="space-y-2">
               {genres.map((genre) => (
@@ -110,8 +112,8 @@ export const GenreManagementModal: React.FC<GenreManagementModalProps> = ({ isOp
         </div>
         
         <div className="px-6 py-4 border-t border-surface-container bg-surface-container-lowest flex justify-end gap-3">
-          <button onClick={onClose} className="px-4 py-2 rounded-lg font-bold text-sm bg-surface-container hover:bg-surface-container-high transition-colors">
-            Close
+          <button onClick={onClose} className="px-4 py-2 rounded-lg font-bold text-sm bg-surface-container hover:bg-surface-container-high text-on-surface transition-colors">
+            {t('common.close', 'Close')}
           </button>
         </div>
       </div>

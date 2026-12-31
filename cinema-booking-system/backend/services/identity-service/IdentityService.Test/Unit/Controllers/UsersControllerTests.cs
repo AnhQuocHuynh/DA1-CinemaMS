@@ -208,4 +208,29 @@ public class UsersControllerTests
         result.Should().BeOfType<UnauthorizedResult>();
         _mediatorMock.Verify(m => m.Send(It.IsAny<UpdateUserProfileCommand>(), It.IsAny<CancellationToken>()), Times.Never);
     }
+
+    // ─── DELETE /api/users/{id} ───────────────────────────────────────────────
+
+    [Fact]
+    public async Task DeleteUser_ValidTarget_DispatchesCommandAndReturnsNoContent()
+    {
+        _mediatorMock.Setup(m => m.Send(It.IsAny<DeleteUserCommand>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+
+        var result = await CreateController("1").DeleteUser(5L);
+
+        result.Should().BeOfType<NoContentResult>();
+        _mediatorMock.Verify(m => m.Send(
+            It.Is<DeleteUserCommand>(c => c.UserId == 5L),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task DeleteUser_SelfTarget_ReturnsBadRequestWithoutDispatching()
+    {
+        var result = await CreateController("1").DeleteUser(1L);
+
+        result.Should().BeOfType<BadRequestObjectResult>();
+        _mediatorMock.Verify(m => m.Send(It.IsAny<DeleteUserCommand>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
 }

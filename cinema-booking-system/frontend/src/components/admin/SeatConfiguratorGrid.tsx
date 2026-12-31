@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { useDroppable } from '@dnd-kit/core';
 import { getRowLabel, SeatCell } from '../../hooks/useSeatConfigurator';
 import { SeatType } from '../../types/booking';
@@ -17,6 +18,7 @@ const DroppableCell: React.FC<{
   activeTool: SeatType;
   onCellUpdate: (r: number, c: number, t: SeatType) => void;
 }> = ({ cell, rowIndex, colIndex, activeTool, onCellUpdate }) => {
+  const { t } = useTranslation();
   const { isOver, setNodeRef } = useDroppable({
     id: `${rowIndex}-${colIndex}`,
     data: { rowIndex, colIndex }
@@ -45,7 +47,7 @@ const DroppableCell: React.FC<{
       type="button"
       onClick={() => onCellUpdate(rowIndex, colIndex, activeTool)}
       className={`${cellClass} ${isOver ? 'ring-2 ring-primary ring-offset-1 scale-105' : ''} rounded-sm flex items-center justify-center text-[8px] font-bold transition-all duration-200`}
-      title={cell.type ? `${cellLabel} • ${cell.type.toUpperCase()}` : 'Empty'}
+      title={cell.type ? `${cellLabel} • ${cell.type.toUpperCase()}` : t('adminSeats.emptyCell', 'Empty')}
     >
       <span className={cell.type ? 'opacity-100' : 'opacity-0'}>{cellLabel}</span>
     </button>

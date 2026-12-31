@@ -133,6 +133,25 @@ public class JdbcAnalyticsReadModelRepository implements AnalyticsReadModelRepos
         );
     }
 
+    @Override
+    public Map<String, Long> movieBookingCounts() {
+        String sql = """
+            SELECT CAST(showtime.movie_id AS VARCHAR) AS movie_id,
+                   COALESCE(SUM(o.seat_count), 0) AS tickets_sold
+            FROM analytics_orders o
+            JOIN analytics_showtimes showtime ON showtime.showtime_id = o.showtime_id
+            WHERE o.status = 'PAID'
+              AND showtime.movie_id IS NOT NULL
+            GROUP BY showtime.movie_id
+            ORDER BY showtime.movie_id
+            """;
+        Map<String, Long> counts = new LinkedHashMap<>();
+        jdbcTemplate.query(sql, rs -> {
+            counts.put(rs.getString("movie_id"), rs.getLong("tickets_sold"));
+        });
+        return counts;
+    }
+
     private OrderMetric paidOrderMetric(LocalDateTime from, LocalDateTime to) {
         String sql = """
             SELECT COALESCE(SUM(final_amount), 0) AS revenue,

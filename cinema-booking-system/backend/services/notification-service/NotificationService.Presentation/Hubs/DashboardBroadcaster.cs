@@ -15,11 +15,16 @@ public class DashboardBroadcaster : IDashboardBroadcaster
 
     public async Task BroadcastSalesUpdateAsync(object payload)
     {
-        await _hubContext.Clients.All.SendAsync("ReceiveSalesUpdate", payload);
+        await _hubContext.Clients.Group(NotificationHub.StaffDashboardGroup).SendAsync("ReceiveSalesUpdate", payload);
     }
 
     public async Task BroadcastRefundUpdateAsync(object payload)
     {
-        await _hubContext.Clients.All.SendAsync("ReceiveRefundUpdate", payload);
+        await _hubContext.Clients.Group(NotificationHub.StaffDashboardGroup).SendAsync("ReceiveRefundUpdate", payload);
+    }
+
+    public async Task BroadcastBookingUpdateAsync(object payload)
+    {
+        await _hubContext.Clients.Group(NotificationHub.StaffDashboardGroup).SendAsync("ReceiveBookingUpdate", payload);
     }
 }

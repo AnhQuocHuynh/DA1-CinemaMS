@@ -16,7 +16,8 @@ class RecommendationAmqpConfigurationTest {
         contextRunner.run(context -> {
             assertThat(context).hasNotFailed();
             assertThat(context).hasBean("recommendationMovieEventsBinding");
-            assertThat(context).hasBean("recommendationOrderEventsBinding");
+            assertThat(context).hasBean("recommendationOrderPaidEventsBinding");
+            assertThat(context).hasBean("recommendationOrderRefundedEventsBinding");
             assertThat(context).hasBean("recommendationReviewEventsBinding");
             assertThat(context).hasBean("recommendationCatalogDeadLetterBinding");
             assertThat(context).hasBean("recommendationBookingDeadLetterBinding");

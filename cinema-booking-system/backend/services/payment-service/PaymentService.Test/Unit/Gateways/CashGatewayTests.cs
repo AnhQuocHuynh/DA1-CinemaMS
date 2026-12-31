@@ -64,4 +64,14 @@ public class CashGatewayTests
         Assert.True(zero.IsSuccess);
         Assert.True(large.IsSuccess);
     }
+
+    [Fact]
+    public async Task RefundAsync_ShouldReturnSuccessWithDeterministicGatewayRefundId()
+    {
+        var result = await _gateway.RefundAsync("CASH-TXN-42", 120000m, "VND", "order-refund:42");
+
+        Assert.True(result.IsSuccess);
+        Assert.Null(result.ErrorMessage);
+        Assert.Equal("CASH-REFUND-CASH-TXN-42", result.GatewayRefundId);
+    }
 }

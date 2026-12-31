@@ -23,7 +23,13 @@ export interface PushNotificationPayload {
     finalAmount?: number;
     ticketCount?: number;
     failureReason?: string;
-    actionType?: 'ORDER_CONFIRMED' | 'ORDER_CANCELLED' | 'PAYMENT_FAILED' | 'ORDER_REFUNDED';
+    reasonCode?: string;
+    actionType?:
+      | 'ORDER_CONFIRMED'
+      | 'ORDER_CANCELLED'
+      | 'PAYMENT_FAILED'
+      | 'ORDER_REFUNDED'
+      | 'ORDER_REFUNDED_SEATS_UNAVAILABLE';
     actionUrl?: string;
     [key: string]: unknown;
   };
@@ -43,6 +49,28 @@ export interface NotificationItem {
   createdAt: string;
   isRead: boolean;
   readAt?: string;
+}
+
+export interface SeatStatusChangePayload {
+  seatId: number;
+  status: 'available' | 'holding' | 'sold';
+  heldByUserId?: number | null;
+  holdTtlSeconds?: number | null;
+}
+
+export interface ShowtimeSeatsUpdatedPayload {
+  showtimeId: number;
+  seats: SeatStatusChangePayload[];
+  eventType: 'HELD' | 'RELEASED' | 'BOOKED' | 'EXPIRED';
+  occurredAtUtc?: string;
+}
+
+export interface BookingActivityPayload {
+  type: string;
+  orderId?: number;
+  amount?: number;
+  ticketCount?: number;
+  [key: string]: unknown;
 }
 
 export interface UserPreference {

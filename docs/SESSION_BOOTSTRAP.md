@@ -1,6 +1,6 @@
 # Agent Session Bootstrap
 
-Updated: 2026-10-11
+Updated: 2026-12-13
 
 Purpose: give a new agent enough current context to continue safely without
 scanning the repository or rereading the full architecture document.
@@ -49,43 +49,38 @@ contract unless the team explicitly changes it.
 
 ## Current Snapshot
 
-- Branch: `refactor-compose-single-postgres` (`ebdfb9d` at the 2026-10-11 read).
+- Active integration branch: `dev` (`1508da46` + Track A Spring Boot & docs pass on 2026-12-13). `main` (`99754299`) is behind `dev`.
 - Rollback monolith: `cinema-booking-system/backend_legacy/`.
-- Microservice stack: `cinema-booking-system/backend/`.
-- Frontend: `cinema-booking-system/frontend/`, Keycloak PKCE, gateway base URL.
-- Spring services in tree: Catalog, Showtime, Booking, Analytics, Recommendation.
-- ASP.NET services in tree: Identity, Facility, Payment, Notification, API Gateway.
-- Keycloak, the frontend container, one PostgreSQL 18 container, Redis, RabbitMQ, Neo4j, and MongoDB are in Compose. The frontend container publishes `localhost:5173`.
+- Microservice stack: `cinema-booking-system/backend/` (12 services).
+- Frontend: `cinema-booking-system/frontend/`, React 18 + Vite 5 + Keycloak PKCE + SignalR push notifications + CineBot widget + PWA/mobile shell.
+- Spring services in tree (6 modules in `backend/pom.xml`): Catalog (`:8081`), Showtime (`:8082`), Booking (`:8083`), Analytics (`:8084`), Recommendation (`:8085`), Rental (`:8086`).
+- ASP.NET services in tree (5 services): API Gateway (`:5000`), Identity (`:5001`), Facility (`:5002`), Payment (`:5003`), Notification (`:5004`).
+- Python AI service in tree: AI Chatbot / CineBot (`:5005`, FastAPI + `pgvector`).
+- Shared Compose infra: Keycloak (`:8080`), single PostgreSQL 18 + `pgvector 0.8.1` (`:5432`, 11 logical DBs), Redis 7 (`:6379` + showtime `:6380`), RabbitMQ 3.13, Neo4j 5.23, MongoDB 6, Frontend Nginx (`:5173`).
 - Traffic and the canonical database have not moved off `backend_legacy`.
 - Spring `CINEMA_SECURITY_JWT_ENABLED` still defaults to `false`.
-- The 2026-10-11 feature matrix and the local test/Compose run are in
-  `docs/CURRENT_STATE.md`. Spring verify passed (180 tests). ASP.NET facility,
-  identity, and payment tests have failures. Compose is up. `smoke-test.ps1`
-  stops on facility `/actuator/health` (the service serves `/health`).
-  August event-flow smoke was not repeated. Traffic has not moved.
-- Next feature work is `docs/ROADMAP.md`: content search, a selective port of
-  `feature/room-rental`, the supplementary-feature report, then mobile layout.
-  Do not merge that rental branch wholesale.
-- Cutover work is still the staff routes, notification gateway, live payment
-  proof, and the canonical snapshot. Do not start another broad extraction.
+- Track A (Spring Boot + Docs) remediation completed on 2026-12-13: Analytics/Recommendation explicit AMQP bindings (`order.paid`/`order.refunded`, no DLQ poisoning on `order.created`/`order.cancelled`), Analytics `analytics_users` tracking on paid orders, Rental zero-hop `X-Cinema-Id` scope + feature-flagged direct online confirm + `X-Internal-Token` notifier, Booking direct `/api/orders/{id}/pay` locked for customers + configurable refund path, Catalog diacritic-folding ranked content search (`matchedIn` + `snippet`), and `docs/SUPPLEMENTARY_FEATURES_REPORT.md`.
+- Track B (ASP.NET security & runtime fixes) is isolated in `docs/ASPNET_TRACK_B_HANDOFF.md` for the ASP.NET owner.
 
 ## Ownership Matrix
 
 | Service/area | Owner | Current status |
 |---|---|---|
-| Catalog | Spring | In this branch. Migration rehearsal evidence is from 2026-08-07 |
-| Showtime | Spring | In this branch. Seat hold uses Redis, then a database row lock when Redis is unavailable. The seat map still polls |
-| Booking | Spring | Payment consumers implemented. No `/api/staff/**` controller |
-| Analytics | Spring | Admin dashboard read model |
-| Recommendation | Spring | Wired to the home page |
-| Facility | ASP.NET | Cinema, room, and seat-template APIs on this branch |
-| Identity/Keycloak | ASP.NET + Keycloak | Login UI uses Keycloak. User delete is not implemented |
-| API Gateway | ASP.NET | Routes catalog, facility, showtime, booking, analytics, recommendation, payment, and users. No notification or `/api/staff/**` routes |
-| Payment | ASP.NET | Stripe, PayPal, cash, refunds. Publishes to `payment.events` in code |
-| Notification | ASP.NET | Email and event consumers. SMS is a log stub. Not on the gateway |
-| Frontend | React | Most use cases call real APIs. See the feature matrix for mocks |
+| Catalog (`:8081`) | Spring | Movies, events, genres, Gemini AI summaries, IMDb import, diacritic-insensitive ranked content search (`matchedIn` + `snippet`) |
+| Showtime (`:8082`) | Spring | Redis 10m seat holds + zombie hold self-healing + fallback lock-and-confirm + rental overlap guard |
+| Booking (`:8083`) | Spring | Payment consumers + async `SEATS_UNAVAILABLE_AFTER_PAYMENT` compensation, staff `/api/staff/**` + `X-Cinema-Id` isolation, AI review summaries, `/api/orders/{id}/pay` locked by default |
+| Analytics (`:8084`) | Spring | Admin dashboard read model, explicit `order.paid`/`order.refunded` bindings, `analytics_users` updated on paid orders |
+| Recommendation (`:8085`) | Spring | Neo4j graph + PostgreSQL `user_ratings` uncertainty Top-K, explicit `order.paid`/`order.refunded`/`review.created` bindings |
+| Rental (`:8086`) | Spring | Room rental quote/request/approve/reject/pay/cancel/report, zero-hop `X-Cinema-Id` scope, customer/staff/admin UI wired |
+| AI Chatbot (`:5005`) | Python/FastAPI | CineBot bilingual EN/VI `pgvector` RAG, L1/L2 cache, SSE streaming, RabbitMQ catalog sync, mounted in `CinemaAssistant` |
+| Facility (`:5002`) | ASP.NET | Cinema, room, seat-template APIs. Track B: add `ServiceUrls__ShowtimeService` to Compose & `AbortOnConnectFail=false` for Redis |
+| Identity/Keycloak (`:5001`) | ASP.NET + Keycloak | Login/register/forgot-password, `DELETE /api/users/{id}`, batch summaries, staff `cinema_id` sync. Track B: add `INTERNAL_API_TOKEN` to Compose |
+| API Gateway (`:5000`) | ASP.NET | Routes all 12 services (incl. `/api/staff/**`, `/api/rentals/**`, `/api/notifications/**`, `/hubs/notifications/**`, `/api/chat/**`) + real upstream health probes. Track B: strip `X-Internal-Token`, remove `[JWT DEBUG]` logs, add tests |
+| Payment (`:5003`) | ASP.NET | Stripe, PayPal, cash, MassTransit saga, 10m slot timeout, `OrderCancelledConsumer` auto-refund. Track B: move `[AllowAnonymous]` order refund to `/internal/payments/...`, add `INTERNAL_API_TOKEN` to Compose |
+| Notification (`:5004`) | ASP.NET | Email (MailKit) + SignalR push hub + MongoDB inbox/preferences. SMS is `DummySmsSender` stub. Track B: fix `GET /{id}` IDOR, enable `UseInternalApiSecurity()`, add `POST /internal/notifications` |
+| Frontend (`:5173`) | React | Customer/Admin/Staff portals wired to real APIs, SignalR bell, CineBot widget, mobile responsive + PWA. `Home.tsx` still appends `mockMovies`; `Membership.tsx` is static |
 
-ASP.NET services on this branch are in scope. Keep their HTTP and event contracts stable.
+ASP.NET services on this branch are owned by the .NET workstream. Keep HTTP/event contracts stable and track .NET fixes in `docs/ASPNET_TRACK_B_HANDOFF.md`.
 
 ## Implemented Boundaries
 

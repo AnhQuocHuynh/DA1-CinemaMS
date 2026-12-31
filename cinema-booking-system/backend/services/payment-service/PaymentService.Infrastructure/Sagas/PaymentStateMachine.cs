@@ -201,7 +201,28 @@ public class PaymentStateMachine : MassTransitStateMachine<PaymentSagaState>
                         PaidAt = ctx.Saga.CompletedAt ?? DateTime.UtcNow
                     }
                 }))
-                .TransitionTo(Completed));
+                .TransitionTo(Completed),
+
+            When(PaymentSlotExpiredEvent)
+                .ThenAsync(OnPaymentExpired)
+                .PublishAsync(ctx => ctx.Init<EventEnvelope<OrderExpired>>(new EventEnvelope<OrderExpired>
+                {
+                    EventType = "order.expired",
+                    Source = "payment-service",
+                    Payload = new OrderExpired
+                    {
+                        CorrelationId = ctx.Saga.CorrelationId,
+                        PaymentId = ctx.Saga.PaymentId,
+                        OrderId = ctx.Saga.OrderId,
+                        UserId = ctx.Saga.UserId,
+                        Reason = "Pending payment timed out (35 minutes)"
+                    }
+                }))
+                .Finalize());
+
+        During(Final,
+            When(GatewayCallbackReceivedEvent, ctx => ctx.Message.IsSuccess)
+                .ThenAsync(OnLatePaymentSucceededAfterExpiration));
 
         // Completed → Refunded
         During(Completed,
@@ -223,6 +244,26 @@ public class PaymentStateMachine : MassTransitStateMachine<PaymentSagaState>
                     }
                 }))
                 .TransitionTo(Refunded));
+
+        // Subsequent partial refunds when saga is already in Refunded
+        During(Refunded,
+            When(RefundRequestedEvent)
+                .ThenAsync(OnRefundRequested)
+                .PublishAsync(ctx => ctx.Init<EventEnvelope<PaymentRefunded>>(new EventEnvelope<PaymentRefunded>
+                {
+                    EventType = "payment.refunded",
+                    Source = "payment-service",
+                    Payload = new PaymentRefunded
+                    {
+                        CorrelationId = ctx.Saga.CorrelationId,
+                        PaymentId = ctx.Saga.PaymentId,
+                        OrderId = ctx.Saga.OrderId,
+                        UserId = ctx.Saga.UserId,
+                        RefundAmount = ctx.Message.Amount,
+                        Reason = ctx.Message.Reason,
+                        Currency = ctx.Saga.Currency
+                    }
+                })));
     }
 
     // ── Handlers ───────────────────────────────────────────────────────────────
@@ -251,7 +292,7 @@ public class PaymentStateMachine : MassTransitStateMachine<PaymentSagaState>
         if (repository != null)
         {
             var payment = await repository.GetByIdAsync(ctx.Saga.PaymentId);
-            if (payment != null && payment.Status == PaymentStatus.CREATED)
+            if (payment != null && (payment.Status == PaymentStatus.CREATED || payment.Status == PaymentStatus.PENDING))
             {
                 payment.Expire();
                 if (uow != null)
@@ -260,8 +301,62 @@ public class PaymentStateMachine : MassTransitStateMachine<PaymentSagaState>
         }
 
         _logger.LogWarning(
-            "Saga {CorrelationId}: Payment {PaymentId} for Order {OrderId} expired after 10 minutes",
+            "Saga {CorrelationId}: Payment {PaymentId} for Order {OrderId} expired after timeout",
             ctx.Saga.CorrelationId, ctx.Saga.PaymentId, ctx.Saga.OrderId);
+    }
+
+    private async Task OnLatePaymentSucceededAfterExpiration(BehaviorContext<PaymentSagaState, GatewayCallbackReceived> ctx)
+    {
+        var msg = ctx.Message;
+        _logger.LogError(
+            "ALERT: Late gateway success callback received after expiration for Saga {CorrelationId}, PaymentId={PaymentId}, OrderId={OrderId}, Method={Method}, TransactionId={TxId}, Amount={Amount}",
+            ctx.Saga.CorrelationId,
+            ctx.Saga.PaymentId,
+            ctx.Saga.OrderId,
+            msg.PaymentMethod,
+            msg.TransactionId,
+            ctx.Saga.Amount);
+
+        if (string.IsNullOrWhiteSpace(msg.TransactionId) || !Enum.TryParse<PaymentMethod>(msg.PaymentMethod, true, out var method))
+        {
+            return;
+        }
+
+        ctx.TryGetPayload<IServiceProvider>(out var sp);
+        if (sp?.GetService(typeof(IPaymentGatewayFactory)) is not IPaymentGatewayFactory gatewayFactory)
+        {
+            return;
+        }
+
+        try
+        {
+            var gateway = gatewayFactory.GetGateway(method);
+            var idempotencyKey = $"late-expired-refund:{ctx.Saga.OrderId}:{msg.TransactionId}";
+            var refundResult = await gateway.RefundAsync(msg.TransactionId, ctx.Saga.Amount, ctx.Saga.Currency, idempotencyKey);
+            if (refundResult.IsSuccess)
+            {
+                _logger.LogInformation(
+                    "Auto-refunded late payment after expiration for OrderId={OrderId}, TransactionId={TxId}",
+                    ctx.Saga.OrderId,
+                    msg.TransactionId);
+            }
+            else
+            {
+                _logger.LogError(
+                    "Auto-refund failed for late expired payment OrderId={OrderId}, TransactionId={TxId}: {Error}",
+                    ctx.Saga.OrderId,
+                    msg.TransactionId,
+                    refundResult.ErrorMessage);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                ex,
+                "Exception while auto-refunding late expired payment OrderId={OrderId}, TransactionId={TxId}",
+                ctx.Saga.OrderId,
+                msg.TransactionId);
+        }
     }
 
     private void OnPaymentInitiated(BehaviorContext<PaymentSagaState, PaymentInitiated> ctx)
@@ -368,26 +463,26 @@ public class PaymentStateMachine : MassTransitStateMachine<PaymentSagaState>
 
     private async Task OnRefundRequested(BehaviorContext<PaymentSagaState, RefundRequested> ctx)
     {
-        ctx.TryGetPayload<IServiceProvider>(out var sp);
-        var repository = sp?.GetService(typeof(IPaymentRepository)) as IPaymentRepository;
-
-        if (repository != null)
+        if (!ctx.Message.RefundAlreadyRecorded)
         {
-            var payment = await repository.GetByIdAsync(ctx.Saga.PaymentId);
-            if (payment != null && (payment.Status == PaymentStatus.COMPLETED || payment.Status == PaymentStatus.PARTIALLY_REFUNDED))
+            ctx.TryGetPayload<IServiceProvider>(out var sp);
+            var repository = sp?.GetService(typeof(IPaymentRepository)) as IPaymentRepository;
+
+            if (repository != null)
             {
-                decimal totalRefunded = payment.Refunds
-                    .Where(r => r.Status == RefundStatus.APPROVED || r.Status == RefundStatus.PROCESSED)
-                    .Sum(r => r.Amount);
-                if (totalRefunded + ctx.Message.Amount <= payment.Amount)
+                var payment = await repository.GetByIdAsync(ctx.Saga.PaymentId);
+                if (payment != null && (payment.Status == PaymentStatus.COMPLETED || payment.Status == PaymentStatus.PARTIALLY_REFUNDED))
                 {
-                    payment.AddRefund(ctx.Message.Amount, ctx.Message.Reason);
+                    if (payment.GetCommittedRefundAmount() + ctx.Message.Amount <= payment.Amount)
+                    {
+                        payment.AddRefund(ctx.Message.Amount, ctx.Message.Reason);
+                    }
                 }
             }
         }
 
         _logger.LogInformation(
-            "Saga {CorrelationId}: Refund requested for payment {PaymentId}, amount={Amount}",
-            ctx.Saga.CorrelationId, ctx.Saga.PaymentId, ctx.Message.Amount);
+            "Saga {CorrelationId}: Refund requested for payment {PaymentId}, amount={Amount}, alreadyRecorded={AlreadyRecorded}",
+            ctx.Saga.CorrelationId, ctx.Saga.PaymentId, ctx.Message.Amount, ctx.Message.RefundAlreadyRecorded);
     }
 }

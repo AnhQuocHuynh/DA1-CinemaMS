@@ -5,6 +5,9 @@ import com.uit.cinema.showtime.entity.ShowtimeSeat;
 import com.uit.cinema.showtime.repository.ShowtimeSeatRepository;
 import com.uit.cinema.showtime.service.SeatHoldPolicy;
 import com.uit.cinema.showtime.service.SeatLockingService;
+import com.uit.cinema.showtime.service.SeatRealtimePublisher;
+import com.uit.cinema.showtime.service.contract.SeatStatusChangeEvent;
+import com.uit.cinema.showtime.service.contract.ShowtimeSeatsUpdatedEvent;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
@@ -15,6 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -34,6 +38,7 @@ public class SeatLockingServiceImpl implements SeatLockingService {
 
     private final RedisTemplate<String, Object> redisTemplate;
     private final ShowtimeSeatRepository showtimeSeatRepository;
+    private final SeatRealtimePublisher seatRealtimePublisher;
 
     @Override
     @Transactional
@@ -41,28 +46,70 @@ public class SeatLockingServiceImpl implements SeatLockingService {
         for (Long seatId : seatIds) {
             holdOne(showtimeId, seatId, userId);
         }
+        publishSeatChanges(
+            showtimeId,
+            seatIds.stream()
+                .map(seatId -> new SeatStatusChangeEvent(
+                    seatId,
+                    "holding",
+                    userId,
+                    SeatHoldPolicy.HOLD_TTL.toSeconds()
+                ))
+                .toList(),
+            "HELD"
+        );
         log.info("User {} held {} seats for showtime {}", userId, seatIds.size(), showtimeId);
     }
 
     @Override
     @Transactional
     public void releaseHold(Long showtimeId, Long seatId) {
-        String lockKey = SeatHoldPolicy.holdKey(showtimeId, seatId);
-        try {
-            redisTemplate.delete(lockKey);
-        } catch (DataAccessException exception) {
-            log.warn("Redis unavailable while releasing seat {} for showtime {}. Clearing the database hold.", seatId, showtimeId);
-        }
-        releaseDatabaseHold(seatId, null);
+        releaseHolds(showtimeId, List.of(seatId), null);
     }
 
     @Override
     @Transactional
     public void releaseHold(Long showtimeId, Long seatId, Long userId) {
+        releaseHolds(showtimeId, List.of(seatId), userId);
+    }
+
+    @Override
+    @Transactional
+    public void releaseHolds(Long showtimeId, List<Long> seatIds, Long userId) {
+        if (seatIds == null || seatIds.isEmpty()) {
+            return;
+        }
+        List<SeatStatusChangeEvent> releasedChanges = new ArrayList<>();
+        for (Long seatId : seatIds) {
+            boolean released = userId != null
+                ? releaseSingleOwnedHold(showtimeId, seatId, userId)
+                : releaseSingleUnownedHold(showtimeId, seatId);
+            if (released) {
+                releasedChanges.add(new SeatStatusChangeEvent(seatId, "available", null, null));
+            }
+        }
+        publishSeatChanges(showtimeId, releasedChanges, "RELEASED");
+    }
+
+    private boolean releaseSingleUnownedHold(Long showtimeId, Long seatId) {
         String lockKey = SeatHoldPolicy.holdKey(showtimeId, seatId);
+        boolean redisDeleted = false;
+        try {
+            redisDeleted = Boolean.TRUE.equals(redisTemplate.delete(lockKey));
+        } catch (DataAccessException exception) {
+            log.warn("Redis unavailable while releasing seat {} for showtime {}. Clearing the database hold.", seatId, showtimeId);
+        }
+        boolean dbReleased = releaseDatabaseHold(seatId, null);
+        return redisDeleted || dbReleased;
+    }
+
+    private boolean releaseSingleOwnedHold(Long showtimeId, Long seatId, Long userId) {
+        String lockKey = SeatHoldPolicy.holdKey(showtimeId, seatId);
+        boolean redisReleased = false;
         try {
             Long released = redisTemplate.execute(RELEASE_OWNED_HOLD, List.of(lockKey), userId.toString());
-            if (!Long.valueOf(1L).equals(released)) {
+            redisReleased = Long.valueOf(1L).equals(released);
+            if (!redisReleased) {
                 Object currentHolder = redisTemplate.opsForValue().get(lockKey);
                 if (currentHolder != null) {
                     throw new CustomException(
@@ -75,7 +122,8 @@ public class SeatLockingServiceImpl implements SeatLockingService {
         } catch (DataAccessException exception) {
             log.warn("Redis unavailable while releasing seat {} for showtime {}. Using the database hold.", seatId, showtimeId);
         }
-        releaseDatabaseHold(seatId, userId);
+        boolean dbReleased = releaseDatabaseHold(seatId, userId);
+        return redisReleased || dbReleased;
     }
 
     private void holdOne(Long showtimeId, Long seatId, Long userId) {
@@ -189,10 +237,10 @@ public class SeatLockingServiceImpl implements SeatLockingService {
         showtimeSeatRepository.save(seat);
     }
 
-    private void releaseDatabaseHold(Long seatId, Long userId) {
-        showtimeSeatRepository.findByIdForUpdate(seatId).ifPresent(seat -> {
+    private boolean releaseDatabaseHold(Long seatId, Long userId) {
+        return showtimeSeatRepository.findByIdForUpdate(seatId).map(seat -> {
             if (seat.getStatus() != ShowtimeSeat.SeatStatus.HELD) {
-                return;
+                return false;
             }
             if (userId != null && SeatHoldPolicy.blocksNewHolder(seat, userId, Instant.now())) {
                 throw new CustomException(
@@ -205,7 +253,17 @@ public class SeatLockingServiceImpl implements SeatLockingService {
             seat.setHeldByUserId(null);
             seat.setHoldExpiresAt(null);
             showtimeSeatRepository.save(seat);
-        });
+            return true;
+        }).orElse(false);
+    }
+
+    private void publishSeatChanges(Long showtimeId, List<SeatStatusChangeEvent> changes, String eventType) {
+        if (seatRealtimePublisher == null || changes == null || changes.isEmpty()) {
+            return;
+        }
+        seatRealtimePublisher.publishSeatsUpdated(
+            new ShowtimeSeatsUpdatedEvent(showtimeId, changes, eventType, Instant.now())
+        );
     }
 
     private void deleteRedisKeyQuietly(String lockKey) {

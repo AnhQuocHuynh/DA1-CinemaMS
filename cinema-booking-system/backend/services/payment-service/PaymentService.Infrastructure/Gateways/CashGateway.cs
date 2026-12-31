@@ -36,9 +36,14 @@ public class CashGateway : IPaymentGateway
     /// Cash refunds are handled manually over the counter by the admin.
     /// Just return success to update the DB status.
     /// </summary>
-    public Task<RefundResult> RefundAsync(string transactionId, decimal amount, string currency)
+    public Task<RefundResult> RefundAsync(
+        string transactionId,
+        decimal amount,
+        string currency,
+        string? idempotencyKey = null,
+        CancellationToken cancellationToken = default)
     {
-        return Task.FromResult(new RefundResult(true, null));
+        return Task.FromResult(new RefundResult(true, null, $"CASH-REFUND-{transactionId}"));
     }
 
     public Task<string> GetExistingSessionUrlAsync(string gatewaySessionId, CancellationToken ct = default)

@@ -13,12 +13,14 @@ Durable rules for agents working in this repository.
 ## Repository Scope
 - Workspace root: `D:\UNI_DOCS\HK6\DA1\DA1-CinemaMS`.
 - Main project directory: `cinema-booking-system/`.
-- Current branch at handoff: `refactor-compose-single-postgres` (compose and docs
-  continue from `refactor-n-decoupling`).
+- Current active integration branch: `dev` (latest PR #32; `main` is behind `dev`).
 - `cinema-booking-system/backend_legacy/` is the rollback monolith. Traffic has not been cut over.
-- `cinema-booking-system/backend/` is the microservice stack on `refactor-compose-single-postgres`. Spring Boot owns `catalog-service`, `showtime-service`, `booking-service`, `analytics-service`, and `recommendation-service`. ASP.NET owns `identity-service`, `facility-service`, `payment-service`, `notification-service`, and `api-gateway`. Keycloak is in Compose. This stack is not yet a proven replacement for `backend_legacy`.
-- `services/rental-service` has no source on this branch. Room rental is on `feature/room-rental` only.
-- Feature progress lives in `docs/CURRENT_STATE.md`. Migration gates live in `cinema-booking-system/backend/MIGRATION_STATUS.md`. Do not treat `architecture_refactor.md` as proof that a feature is done.
+- `cinema-booking-system/backend/` is the 12-service polyglot microservice stack on `dev`:
+  - Spring Boot 3.3 (Java 21): `catalog-service` (`:8081`), `showtime-service` (`:8082`), `booking-service` (`:8083`), `analytics-service` (`:8084`), `recommendation-service` (`:8085`), `rental-service` (`:8086`).
+  - ASP.NET Core 9 (C#): `api-gateway` (`:5000`), `identity-service` (`:5001`), `facility-service` (`:5002`), `payment-service` (`:5003`), `notification-service` (`:5004`).
+  - Python 3.12 (FastAPI): `ai-chatbot-service` (`:5005` → `:8000`, CineBot `pgvector` RAG).
+  - Shared infra in Compose: Keycloak (`:8080`), single PostgreSQL 18 + `pgvector 0.8.1` (`:5432`, 11 logical DBs), Redis 7 (`:6379` & showtime `:6380`), RabbitMQ 3.13 (`:5672/:15672`), Neo4j 5.23 (`:7474/:7687`), MongoDB 6 (`:27017`), Frontend Nginx (`:5173`).
+- Feature progress lives in `docs/CURRENT_STATE.md`. Migration gates live in `cinema-booking-system/backend/MIGRATION_STATUS.md`. ASP.NET pending remediation items are tracked in `docs/ASPNET_TRACK_B_HANDOFF.md`. Do not treat `architecture_refactor.md` as proof that a feature is done.
 
 ## Collaboration Rules
 - Do not commit unless the user explicitly asks.

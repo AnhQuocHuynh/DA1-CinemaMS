@@ -83,6 +83,32 @@ class MovieServiceImplTest {
     }
 
     @Test
+    void getAllMovies_ReturnsActiveAndInactiveMovies() {
+        Movie activeMovie = new Movie();
+        activeMovie.setId(1L);
+        activeMovie.setActive(true);
+        Movie inactiveMovie = new Movie();
+        inactiveMovie.setId(2L);
+        inactiveMovie.setActive(false);
+
+        MovieResponse activeRes = new MovieResponse();
+        activeRes.setId(1L);
+        activeRes.setActive(true);
+        MovieResponse inactiveRes = new MovieResponse();
+        inactiveRes.setId(2L);
+        inactiveRes.setActive(false);
+
+        when(movieRepository.findAllByOrderByReleaseDateDesc()).thenReturn(List.of(activeMovie, inactiveMovie));
+        when(movieMapper.toResponse(activeMovie)).thenReturn(activeRes);
+        when(movieMapper.toResponse(inactiveMovie)).thenReturn(inactiveRes);
+
+        List<MovieResponse> responses = movieService.getAllMovies();
+
+        assertEquals(2, responses.size());
+        assertFalse(responses.get(1).isActive());
+    }
+
+    @Test
     void getMovieById_WhenExists_ReturnsResponse() {
         Movie movie = new Movie();
         when(movieRepository.findById(1L)).thenReturn(Optional.of(movie));

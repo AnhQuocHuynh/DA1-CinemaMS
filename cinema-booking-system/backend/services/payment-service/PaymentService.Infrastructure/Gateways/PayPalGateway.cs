@@ -263,7 +263,12 @@ public class PayPalGateway : IPaymentGateway
         }
     }
 
-    public async Task<RefundResult> RefundAsync(string transactionId, decimal amount, string currency)
+    public async Task<RefundResult> RefundAsync(
+        string transactionId,
+        decimal amount,
+        string currency,
+        string? idempotencyKey = null,
+        CancellationToken cancellationToken = default)
     {
         try
         {
@@ -282,13 +287,17 @@ public class PayPalGateway : IPaymentGateway
 
             var requestMessage = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl}/v2/payments/captures/{transactionId}/refund");
             requestMessage.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+            if (!string.IsNullOrWhiteSpace(idempotencyKey))
+            {
+                requestMessage.Headers.TryAddWithoutValidation("PayPal-Request-Id", idempotencyKey.Trim());
+            }
             requestMessage.Content = new StringContent(
                 JsonSerializer.Serialize(refundRequest),
                 Encoding.UTF8,
                 "application/json");
 
-            var response = await _httpClient.SendAsync(requestMessage);
-            var responseBody = await response.Content.ReadAsStringAsync();
+            var response = await _httpClient.SendAsync(requestMessage, cancellationToken);
+            var responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
 
             if (!response.IsSuccessStatusCode)
             {
@@ -298,11 +307,12 @@ public class PayPalGateway : IPaymentGateway
 
             var doc = JsonDocument.Parse(responseBody);
             var status = doc.RootElement.GetProperty("status").GetString();
+            var gatewayRefundId = doc.RootElement.TryGetProperty("id", out var idProp) ? idProp.GetString() : null;
 
             if (status == "COMPLETED" || status == "PENDING")
             {
-                _logger.LogInformation("PayPal refund created for capture {CaptureId}", transactionId);
-                return new RefundResult(true, null);
+                _logger.LogInformation("PayPal refund {RefundId} created for capture {CaptureId}", gatewayRefundId, transactionId);
+                return new RefundResult(true, null, gatewayRefundId);
             }
 
             _logger.LogWarning("PayPal refund failed for capture {CaptureId}. Status: {Status}", transactionId, status);

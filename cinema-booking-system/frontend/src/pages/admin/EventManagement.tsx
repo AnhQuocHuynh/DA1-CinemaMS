@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Plus, Search } from 'lucide-react';
 import { AdminLayout } from '../../components/admin/AdminLayout';
 import { AdminPageHeader } from '../../components/admin/AdminPageHeader';
@@ -10,12 +10,32 @@ import { useTranslation } from 'react-i18next';
 
 export const EventManagement: React.FC = () => {
   const { t } = useTranslation();
-  const { events, isLoading, addEvent, deleteEvent } = useAdminEvents();
+  const { events, isLoading, addEvent, updateEvent, deleteEvent } = useAdminEvents();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedEvent, setSelectedEvent] = useState<any>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'deleted'>('all');
+
+  const filteredEvents = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return events.filter((ev) => {
+      if (statusFilter === 'active' && !ev.active) return false;
+      if (statusFilter === 'deleted' && ev.active) return false;
+      if (!q) return true;
+      return (
+        ev.name.toLowerCase().includes(q) ||
+        (ev.venue || '').toLowerCase().includes(q)
+      );
+    });
+  }, [events, searchQuery, statusFilter]);
 
   const handleAddClick = () => {
     setSelectedEvent(null);
+    setIsModalOpen(true);
+  };
+
+  const handleEditClick = (event: any) => {
+    setSelectedEvent(event);
     setIsModalOpen(true);
   };
 
@@ -27,8 +47,7 @@ export const EventManagement: React.FC = () => {
 
   const handleModalSubmit = async (data: any) => {
     if (selectedEvent) {
-      // API currently does not support updating events (PUT)
-      alert(t('adminEvents.updateNotSupported', "Event update not currently supported by backend. Try deleting and creating a new one."));
+      await updateEvent(selectedEvent.id, data);
     } else {
       await addEvent(data);
     }
@@ -55,10 +74,34 @@ export const EventManagement: React.FC = () => {
             <div className="flex items-center gap-3 bg-surface-container-highest px-4 py-2 rounded-lg w-full md:w-80">
               <Search className="w-4 h-4 text-outline" />
               <input
-                className="bg-transparent border-none focus:ring-0 text-sm w-full placeholder:text-outline"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="bg-transparent border-none focus:ring-0 text-sm w-full placeholder:text-outline outline-none"
                 placeholder={t('adminEvents.searchName', 'Search by name')}
-                type="text"
+                type="search"
               />
+            </div>
+            <div className="flex items-center gap-2 text-xs font-semibold">
+              {(
+                [
+                  { id: 'all', label: t('common.all', 'All') },
+                  { id: 'active', label: t('adminEvents.active', 'Active') },
+                  { id: 'deleted', label: t('adminEvents.deleted', 'Deleted') },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setStatusFilter(tab.id)}
+                  className={`px-3 py-1.5 rounded-lg transition-colors ${
+                    statusFilter === tab.id
+                      ? 'bg-primary text-on-primary'
+                      : 'bg-surface-container text-on-surface-variant hover:bg-surface-container-high'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
             </div>
           </div>
 
@@ -78,27 +121,41 @@ export const EventManagement: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-surface-container">
-                {events.map((event) => (
-                  <tr key={event.id} className="hover:bg-surface-container-low transition-colors">
-                    <td className="px-6 py-4 font-medium text-on-surface">{event.name}</td>
-                    <td className="px-6 py-4 text-sm text-on-surface">{event.venue}</td>
-                    <td className="px-6 py-4 text-sm text-on-surface">{new Date(event.startTime).toLocaleString('vi-VN')}</td>
-                    <td className="px-6 py-4 text-sm text-on-surface">{new Date(event.endTime).toLocaleString('vi-VN')}</td>
-                    <td className="px-6 py-4">
-                      {event.active ? (
-                        <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider">{t('adminEvents.active', 'Active')}</span>
-                      ) : (
-                        <span className="bg-surface-container text-on-surface-variant border border-outline-variant px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider">{t('adminEvents.deleted', 'Deleted')}</span>
-                      )}
-                    </td>
-                    <td className="px-6 py-4 text-sm text-on-surface"><RatingBadge type="event" id={event.id} /></td>
-                    <td className="px-6 py-4 text-right space-x-2">
-                      {event.active && (
-                        <button onClick={() => handleDeleteClick(event.id)} className="px-3 py-1 bg-error text-on-error rounded text-xs hover:opacity-90">{t('adminEvents.delete', 'Delete')}</button>
-                      )}
+                {filteredEvents.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="px-6 py-10 text-center text-sm text-on-surface-variant">
+                      {t('adminEvents.emptyMatch', 'No matching events found.')}
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  filteredEvents.map((event) => (
+                    <tr key={event.id} className="hover:bg-surface-container-low transition-colors">
+                      <td className="px-6 py-4 font-medium text-on-surface">{event.name}</td>
+                      <td className="px-6 py-4 text-sm text-on-surface">{event.venue}</td>
+                      <td className="px-6 py-4 text-sm text-on-surface">{new Date(event.startTime).toLocaleString('vi-VN')}</td>
+                      <td className="px-6 py-4 text-sm text-on-surface">{new Date(event.endTime).toLocaleString('vi-VN')}</td>
+                      <td className="px-6 py-4">
+                        {event.active ? (
+                          <span className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider">{t('adminEvents.active', 'Active')}</span>
+                        ) : (
+                          <span className="bg-surface-container text-on-surface-variant border border-outline-variant px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider">{t('adminEvents.deleted', 'Deleted')}</span>
+                        )}
+                      </td>
+                      <td className="px-6 py-4 text-sm text-on-surface"><RatingBadge type="event" id={event.id} /></td>
+                      <td className="px-6 py-4 text-right space-x-2">
+                        <button
+                          onClick={() => handleEditClick(event)}
+                          className="px-3 py-1 bg-surface-container-low text-primary rounded text-xs font-semibold hover:bg-surface-container-high"
+                        >
+                          {t('adminEvents.edit', 'Edit')}
+                        </button>
+                        {event.active && (
+                          <button onClick={() => handleDeleteClick(event.id)} className="px-3 py-1 bg-error text-on-error rounded text-xs hover:opacity-90">{t('adminEvents.delete', 'Delete')}</button>
+                        )}
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           )}

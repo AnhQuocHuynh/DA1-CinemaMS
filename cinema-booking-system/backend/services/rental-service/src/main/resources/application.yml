@@ -32,6 +32,7 @@ app:
     peak-multiplier: ${APP_RENTAL_PEAK_MULTIPLIER:1.2}
     peak-start-hour: ${APP_RENTAL_PEAK_START_HOUR:18}
     peak-end-hour: ${APP_RENTAL_PEAK_END_HOUR:22}
+    direct-online-confirm-enabled: ${APP_RENTAL_DIRECT_ONLINE_CONFIRM_ENABLED:true}
 
 cinema:
   security:
@@ -52,6 +53,7 @@ services:
     url: ${IDENTITY_SERVICE_URL:http://localhost:5001}
   notification:
     url: ${NOTIFICATION_SERVICE_URL:http://localhost:5004}
+    create-path: ${NOTIFICATION_CREATE_PATH:/api/notifications}
 
 management:
   endpoints:

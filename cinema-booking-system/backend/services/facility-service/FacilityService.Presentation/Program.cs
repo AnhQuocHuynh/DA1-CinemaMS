@@ -32,7 +32,9 @@ builder.Services.AddApplication();
 var redisConnectionString = builder.Configuration.GetConnectionString("RedisConnection");
 if (!string.IsNullOrEmpty(redisConnectionString))
 {
-    var multiplexer = ConnectionMultiplexer.Connect(redisConnectionString);
+    var redisOptions = ConfigurationOptions.Parse(redisConnectionString);
+    redisOptions.AbortOnConnectFail = false;
+    var multiplexer = ConnectionMultiplexer.Connect(redisOptions);
     builder.Services.AddSingleton<IConnectionMultiplexer>(multiplexer);
     
     builder.Services.AddStackExchangeRedisCache(options =>

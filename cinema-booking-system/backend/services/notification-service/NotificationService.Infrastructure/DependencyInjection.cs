@@ -41,7 +41,11 @@ public static class DependencyInjection
 
         // Keycloak → Internal UserId resolver (calls Identity Service)
         var identityBaseUrl = configuration["IdentityService:BaseUrl"] ?? "http://localhost:5001";
-        var internalToken = configuration["InternalApi:Token"] ?? configuration["INTERNAL_API_TOKEN"];
+        var internalToken = configuration["INTERNAL_API_TOKEN"];
+        if (string.IsNullOrWhiteSpace(internalToken))
+        {
+            internalToken = configuration["InternalApi:Token"];
+        }
         services.AddHttpClient<IKeycloakUserResolver, HttpKeycloakUserResolver>(client =>
         {
             client.BaseAddress = new Uri(identityBaseUrl);
@@ -59,6 +63,7 @@ public static class DependencyInjection
         services.AddHostedService<UserProfileUpdatedEventConsumer>();
         services.AddHostedService<PasswordResetEventConsumer>();
         services.AddHostedService<OrderPaidEventConsumer>();
+        services.AddHostedService<OrderCreatedEventConsumer>();
         services.AddHostedService<OrderRefundedEventConsumer>();
         services.AddHostedService<PaymentFailedEventConsumer>();
         services.AddHostedService<OrderCancelledEventConsumer>();

@@ -31,6 +31,8 @@ public class MovieResponse {
     private String actors;
     private boolean active;
     private List<String> genres;
+    private String matchedIn;
+    private String snippet;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }

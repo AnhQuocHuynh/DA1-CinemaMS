@@ -1,16 +1,18 @@
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using PaymentService.Infrastructure.BackgroundJobs;
 using PaymentService.Infrastructure.Data;
+using PaymentService.Test.Integration.Helpers;
 using Testcontainers.PostgreSql;
 using Testcontainers.RabbitMq;
 using Xunit;
 using Xunit.Abstractions;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
-using PaymentService.Test.Integration.Helpers;
-using Microsoft.AspNetCore.Authentication;
 
 namespace PaymentService.Test.Integration;
 
@@ -59,16 +61,19 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>, IAsyn
                 { "RabbitMQ:Password", "guest" },
                 { "InternalApi:Token", "local-dev-internal-token" },
                 { "Payment:ExpirationCheckIntervalSeconds", "86400" },
-                { "Payment:SlotTimeoutMinutes", "1440" }
+                { "Payment:SlotTimeoutMinutes", "1440" },
+                { "Payment:RefundRecoveryIntervalSeconds", "86400" },
+                { "Payment:RefundStuckThresholdMinutes", "1440" }
             });
         });
 
         builder.ConfigureServices(services =>
         {
-            // Remove background expiration worker so it doesn't asynchronously mutate slots during tests
+            // Remove background workers so they don't asynchronously mutate rows during tests
             var hostedServiceDescriptors = services
-                .Where(d => d.ServiceType == typeof(Microsoft.Extensions.Hosting.IHostedService) && 
-                            d.ImplementationType == typeof(PaymentService.Infrastructure.BackgroundJobs.PaymentSlotExpirationWorker))
+                .Where(d => d.ServiceType == typeof(IHostedService) &&
+                            (d.ImplementationType == typeof(PaymentSlotExpirationWorker) ||
+                             d.ImplementationType == typeof(RefundRecoveryWorker)))
                 .ToList();
             foreach (var d in hostedServiceDescriptors)
             {

@@ -79,6 +79,7 @@ public record RefundRequested
     public long PaymentId { get; init; }
     public decimal Amount { get; init; }
     public string Reason { get; init; } = string.Empty;
+    public bool RefundAlreadyRecorded { get; init; }
 }
 
 /// <summary>Inbound event from Booking Service (order.paid routing key).</summary>

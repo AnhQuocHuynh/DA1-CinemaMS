@@ -2,11 +2,16 @@ import * as signalR from '@microsoft/signalr';
 import keycloak from '../lib/keycloak';
 import { useAuthStore } from '../store/authStore';
 import { useNotificationStore } from '../store/notificationStore';
-import { PushNotificationPayload } from '../types/notification';
+import {
+  BookingActivityPayload,
+  PushNotificationPayload,
+  ShowtimeSeatsUpdatedPayload,
+} from '../types/notification';
 
 class NotificationHubService {
   private connection: signalR.HubConnection | null = null;
   private isStarting = false;
+  private showtimeSubscriptions = new Map<number, number>();
 
   public async startConnection(): Promise<void> {
     if (this.connection && this.connection.state === signalR.HubConnectionState.Connected) {
@@ -74,12 +79,36 @@ class NotificationHubService {
         }
       });
 
+      this.connection.on('ReceiveSeatStatusChanged', (payload: ShowtimeSeatsUpdatedPayload) => {
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(
+            new CustomEvent('cinema-seat-status-changed', { detail: payload })
+          );
+        }
+      });
+
+      const dispatchBookingActivity = (payload: BookingActivityPayload) => {
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(
+            new CustomEvent('cinema-booking-activity', { detail: payload })
+          );
+        }
+      };
+
+      this.connection.on('ReceiveSalesUpdate', dispatchBookingActivity);
+      this.connection.on('ReceiveRefundUpdate', dispatchBookingActivity);
+      this.connection.on('ReceiveBookingUpdate', dispatchBookingActivity);
+
       this.connection.onreconnecting(() => {
         useNotificationStore.getState().setIsConnected(false);
       });
 
       this.connection.onreconnected(() => {
         useNotificationStore.getState().setIsConnected(true);
+        void this.rejoinShowtimeGroups();
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('cinema-signalr-reconnected'));
+        }
       });
 
       this.connection.onclose(() => {
@@ -88,6 +117,7 @@ class NotificationHubService {
 
       await this.connection.start();
       useNotificationStore.getState().setIsConnected(true);
+      await this.rejoinShowtimeGroups();
     } catch (err) {
       console.warn('[NotificationHubService] Failed to establish SignalR connection:', err);
       useNotificationStore.getState().setIsConnected(false);
@@ -96,7 +126,68 @@ class NotificationHubService {
     }
   }
 
+  public async subscribeShowtime(showtimeId: number): Promise<void> {
+    if (!Number.isFinite(showtimeId) || showtimeId <= 0) {
+      return;
+    }
+    const prevCount = this.showtimeSubscriptions.get(showtimeId) ?? 0;
+    this.showtimeSubscriptions.set(showtimeId, prevCount + 1);
+
+    if (
+      prevCount === 0 &&
+      this.connection?.state === signalR.HubConnectionState.Connected &&
+      typeof this.connection.invoke === 'function'
+    ) {
+      try {
+        await this.connection.invoke('JoinShowtimeGroup', showtimeId);
+      } catch (err) {
+        console.warn('[NotificationHubService] Failed to join showtime group:', err);
+      }
+    }
+  }
+
+  public async unsubscribeShowtime(showtimeId: number): Promise<void> {
+    if (!Number.isFinite(showtimeId) || showtimeId <= 0) {
+      return;
+    }
+    const prevCount = this.showtimeSubscriptions.get(showtimeId) ?? 0;
+    if (prevCount <= 1) {
+      this.showtimeSubscriptions.delete(showtimeId);
+      if (
+        this.connection?.state === signalR.HubConnectionState.Connected &&
+        typeof this.connection.invoke === 'function'
+      ) {
+        try {
+          await this.connection.invoke('LeaveShowtimeGroup', showtimeId);
+        } catch (err) {
+          console.warn('[NotificationHubService] Failed to leave showtime group:', err);
+        }
+      }
+    } else {
+      this.showtimeSubscriptions.set(showtimeId, prevCount - 1);
+    }
+  }
+
+  private async rejoinShowtimeGroups(): Promise<void> {
+    if (
+      !this.connection ||
+      this.connection.state !== signalR.HubConnectionState.Connected ||
+      typeof this.connection.invoke !== 'function'
+    ) {
+      return;
+    }
+
+    for (const showtimeId of this.showtimeSubscriptions.keys()) {
+      try {
+        await this.connection.invoke('JoinShowtimeGroup', showtimeId);
+      } catch (err) {
+        console.warn(`[NotificationHubService] Failed to rejoin showtime:${showtimeId}:`, err);
+      }
+    }
+  }
+
   public async stopConnection(): Promise<void> {
+    this.showtimeSubscriptions.clear();
     if (this.connection) {
       try {
         await this.connection.stop();

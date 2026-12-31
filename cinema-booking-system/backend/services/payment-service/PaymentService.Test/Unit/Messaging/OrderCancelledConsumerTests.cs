@@ -174,8 +174,8 @@ public class OrderCancelledConsumerTests
             .Setup(f => f.GetGateway(PaymentMethod.STRIPE))
             .Returns(gatewayMock.Object);
         gatewayMock
-            .Setup(g => g.RefundAsync("pi_stripe_5001", 220000m, "VND"))
-            .ReturnsAsync(new RefundResult(true, null));
+            .Setup(g => g.RefundAsync("pi_stripe_5001", 220000m, "VND", "order-refund:5001", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new RefundResult(true, null, "re_5001"));
 
         var services = new ServiceCollection();
         services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
@@ -270,7 +270,7 @@ public class OrderCancelledConsumerTests
             await harness.Bus.Publish(orderCancelledEnvelope);
             await Task.Delay(100);
 
-            gatewayMock.Verify(g => g.RefundAsync("pi_stripe_5001", 220000m, "VND"), Times.Once);
+            gatewayMock.Verify(g => g.RefundAsync("pi_stripe_5001", 220000m, "VND", "order-refund:5001", It.IsAny<CancellationToken>()), Times.Once);
             Assert.Single(payment.Refunds);
         }
         finally

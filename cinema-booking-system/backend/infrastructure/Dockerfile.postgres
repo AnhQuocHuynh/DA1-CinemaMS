@@ -1,4 +1,9 @@
 FROM postgres:18-alpine
-RUN apk add --no-cache postgresql-pgvector \
-    && cp /usr/lib/postgresql18/vector.so /usr/local/lib/postgresql/ \
-    && cp /usr/share/postgresql18/extension/vector* /usr/local/share/postgresql/extension/
+RUN apk add --no-cache --virtual .build-deps build-base ca-certificates wget \
+    && wget -qO /tmp/pgvector.tar.gz https://github.com/pgvector/pgvector/archive/refs/tags/v0.8.1.tar.gz \
+    && mkdir -p /tmp/pgvector \
+    && tar -xzf /tmp/pgvector.tar.gz --strip-components=1 -C /tmp/pgvector \
+    && make -C /tmp/pgvector OPTFLAGS="" with_llvm=no \
+    && make -C /tmp/pgvector install with_llvm=no \
+    && apk del .build-deps \
+    && rm -rf /tmp/pgvector /tmp/pgvector.tar.gz

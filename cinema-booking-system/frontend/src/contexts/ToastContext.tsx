@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { CheckCircle2, AlertTriangle, Info, X } from 'lucide-react';
+import i18n from 'i18next';
 import { PushNotificationPayload } from '../types/notification';
+import { formatNotificationBody, formatNotificationTitle } from '../utils/notificationFormat';
 
 type ToastType = 'success' | 'error' | 'info';
 
@@ -79,22 +81,28 @@ export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) =
         toastType = 'error';
       }
 
+      const t = i18n.t.bind(i18n);
       const actionUrl = payload.metadata?.actionUrl;
       const action = actionUrl
         ? {
             label:
               payload.metadata?.actionType === 'ORDER_CONFIRMED'
-                ? 'View Tickets'
+                ? t('notifications.viewTickets', 'View Tickets')
                 : payload.metadata?.actionType === 'PAYMENT_FAILED'
-                ? 'Retry'
-                : 'View Details',
+                ? t('notifications.retry', 'Retry')
+                : t('notifications.viewDetails', 'View Details'),
             onClick: () => {
               window.location.href = actionUrl;
             },
           }
         : undefined;
 
-      addNotificationToast(payload.title, payload.body, toastType, action);
+      addNotificationToast(
+        formatNotificationTitle(payload.title, t),
+        formatNotificationBody(payload.body, t, payload.metadata, payload.type),
+        toastType,
+        action
+      );
     };
 
     window.addEventListener('cinema-push-notification', handlePushEvent);
@@ -107,7 +115,7 @@ export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     <ToastContext.Provider value={{ addToast, addNotificationToast }}>
       {children}
       {/* Toast Container */}
-      <div className="fixed bottom-5 right-5 z-50 flex flex-col gap-3 max-w-sm w-full pointer-events-none">
+      <div className="fixed top-[4.5rem] inset-x-4 z-[70] flex flex-col gap-2 pointer-events-none sm:top-auto sm:inset-x-auto sm:bottom-5 sm:right-5 sm:w-full sm:max-w-sm">
         {toasts.map((toast) => (
           <div
             key={toast.id}
@@ -158,7 +166,7 @@ export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) =
 
             <button
               onClick={() => removeToast(toast.id)}
-              className="shrink-0 p-1 rounded hover:bg-white/10 text-zinc-400 hover:text-white transition-colors"
+              className="shrink-0 p-2 -mr-1 -mt-1 rounded hover:bg-white/10 text-zinc-400 hover:text-white transition-colors"
               aria-label="Close"
             >
               <X className="w-4 h-4" />

@@ -1,7 +1,7 @@
 # Booking Flow — Saga & Service Interaction
 
-> **Generated from source code analysis** — 2026-08-20
-> Covers: Facility Service, Showtime Service, Booking Service, Payment Service, Notification Service (planned)
+> **Historical baseline**: Originally generated 2026-08-20 before Notification Service, Booking payment-event consumers, and async seat-conflict compensation were implemented.  
+> **Current state (2026-12-13)**: `booking-service` consumes `payment.completed`, `payment.failed`, `payment.refunded`, and `order.expired` (`BOOKING_PAYMENT_EVENTS_ENABLED=true`), direct `POST /api/orders/{id}/pay` is locked by default (`BOOKING_DIRECT_HTTP_PAY_ENABLED=false`), `notification-service` is live (email + SignalR), and post-payment seat conflicts compensate asynchronously via `order.cancelled` (`SEATS_UNAVAILABLE_AFTER_PAYMENT`). See `SPRING_BOOT_HANDOFF_CHANGES.md` and `seat_hold_ttl_alignment_and_zombie_hold_fix_plan.md` for the current saga behavior.
 
 ---
 

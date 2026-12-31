@@ -41,17 +41,6 @@ export interface AdminMovieListItem {
   rating?: number;
 }
 
-export interface AdminShowtimeItem {
-  id: string;
-  movieTitle: string;
-  genre: string;
-  duration: string;
-  hall: string;
-  date: string;
-  time: string;
-  posterUrl: string;
-}
-
 export interface AdminRoom {
   id: string;
   name: string;
@@ -77,6 +66,11 @@ export interface AdminVoucher {
   id: string;
   code: string;
   discount: string;
+  discountType?: 'PERCENTAGE' | 'FIXED_AMOUNT';
+  discountValue?: number;
+  maxDiscountAmount?: number | null;
+  validFrom?: string | null;
+  validUntil?: string | null;
   expiry: string;
   usageUsed: number;
   usageLimit: number | null;
@@ -91,20 +85,13 @@ export interface AdminUserPermission {
   gender?: string;
   dateOfBirth?: string;
   status: 'active' | 'on-leave' | 'deactivated';
-  lastActivity: string;
+  lastActivity?: string;
   roles: {
     customer: boolean;
     staff: boolean;
     admin: boolean;
   };
   cinemaId?: number | null;
-}
-
-export interface AdminPermissionRule {
-  id: string;
-  title: string;
-  description: string;
-  tags: string[];
 }
 
 // ─── Backend response shapes ────────────────────────────────────────────────
@@ -122,6 +109,11 @@ export interface UserDto {
   /** Uppercase Keycloak realm roles, e.g. ["CUSTOMER"] or ["ADMIN"] */
   roles: string[];
   cinemaId?: number | null;
+}
+
+export interface AdminSystemHealth {
+  status: string;
+  services: Record<string, string>;
 }
 
 /** Mirrors IdentityService.Application.DTOs.PagedResult<T> */

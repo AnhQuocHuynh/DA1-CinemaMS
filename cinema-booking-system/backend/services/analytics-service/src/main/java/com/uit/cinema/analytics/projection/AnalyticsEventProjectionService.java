@@ -93,6 +93,28 @@ public class AnalyticsEventProjectionService {
 
     private void projectPaidOrder(JsonNode payload, Instant occurredAt) {
         upsertOrder(payload, "PAID", occurredAt);
+        long userId = requiredLong(payload, "userId");
+        if (userId > 0) {
+            upsertActiveUser(userId);
+        }
+    }
+
+    private void upsertActiveUser(long userId) {
+        if (isH2()) {
+            jdbcTemplate.update(
+                "MERGE INTO analytics_users (user_id, active) KEY (user_id) VALUES (?, TRUE)",
+                userId
+            );
+            return;
+        }
+        jdbcTemplate.update(
+            """
+            INSERT INTO analytics_users (user_id, active)
+            VALUES (?, TRUE)
+            ON CONFLICT (user_id) DO UPDATE SET active = TRUE
+            """,
+            userId
+        );
     }
 
     private void projectRefundedOrder(JsonNode payload, Instant occurredAt) {

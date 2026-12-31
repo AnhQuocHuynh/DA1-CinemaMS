@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -99,7 +100,7 @@ public class KeycloakAdminClient : IKeycloakAdminClient
 
             return roles.Select(r => new RoleRepresentation(r.Id, r.Name));
         }
-        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
         {
             return [];
         }
@@ -145,6 +146,19 @@ public class KeycloakAdminClient : IKeycloakAdminClient
             : [attributeValue];
 
         var response = await client.PutAsJsonAsync(url, user, ct);
+        response.EnsureSuccessStatusCode();
+    }
+
+    public async Task DeleteUserAsync(string keycloakId, CancellationToken ct = default)
+    {
+        var client = await AuthorizedClient(ct);
+        var url = $"{_opts.BaseUrl}/admin/realms/{_opts.Realm}/users/{keycloakId}";
+
+        var response = await client.DeleteAsync(url, ct);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            return;
+        }
         response.EnsureSuccessStatusCode();
     }
 

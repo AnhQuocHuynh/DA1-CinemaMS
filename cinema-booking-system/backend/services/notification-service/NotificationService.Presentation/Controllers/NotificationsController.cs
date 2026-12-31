@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using NotificationService.Application.Features.Notifications.Commands;
 using NotificationService.Application.Features.Notifications.Queries;
+using System.Security.Claims;
 
 namespace NotificationService.Presentation.Controllers;
 
@@ -72,6 +73,14 @@ public class NotificationsController : ControllerBase
     {
         var result = await _mediator.Send(new GetNotificationByIdQuery(id));
         if (result == null) return NotFound();
+
+        if (!User.IsInRole("ADMIN"))
+        {
+            var userId = GetCurrentUserId();
+            if (userId == null) return Unauthorized();
+            if (result.UserId != userId.Value) return Forbid();
+        }
+
         return Ok(result);
     }
 
@@ -92,14 +101,23 @@ public class NotificationsController : ControllerBase
     }
 
     /// <summary>
-    /// Extracts the internal numeric user ID from the X-User-Id header
-    /// (forwarded by the API Gateway).
+    /// Extracts the internal numeric user ID from validated claims first,
+    /// falling back to the API Gateway X-User-Id header.
     /// </summary>
     private long? GetCurrentUserId()
     {
+        var internalClaim = User.FindFirstValue("internal_user_id");
+        if (long.TryParse(internalClaim, out var fromInternal) && fromInternal > 0)
+            return fromInternal;
+
+        var nameId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (long.TryParse(nameId, out var fromNameId) && fromNameId > 0)
+            return fromNameId;
+
         var header = Request.Headers["X-User-Id"].ToString();
-        if (long.TryParse(header, out var userId))
-            return userId;
+        if (long.TryParse(header, out var fromHeader) && fromHeader > 0)
+            return fromHeader;
+
         return null;
     }
 }

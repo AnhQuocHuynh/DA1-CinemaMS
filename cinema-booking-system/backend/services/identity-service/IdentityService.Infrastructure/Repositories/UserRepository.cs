@@ -38,6 +38,20 @@ public class UserRepository : IUserRepository
         return await _context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Phone == phone, ct);
     }
 
+    public async Task<IReadOnlyList<User>> GetByIdsAsync(IEnumerable<long> ids, CancellationToken ct = default)
+    {
+        var idList = ids.Where(id => id > 0).Distinct().ToList();
+        if (idList.Count == 0)
+        {
+            return Array.Empty<User>();
+        }
+
+        return await _context.Users
+            .AsNoTracking()
+            .Where(u => idList.Contains(u.Id))
+            .ToListAsync(ct);
+    }
+
     public void Add(User user)
     {
         _context.Users.Add(user);

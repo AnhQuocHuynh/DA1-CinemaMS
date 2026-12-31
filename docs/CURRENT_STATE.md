@@ -7,11 +7,25 @@ gates are maintained in
 
 ## Snapshot
 
-- Date of this status pass: 2026-10-11.
-- Evidence: code inspection of `refactor-compose-single-postgres` at `ebdfb9d`, plus the local test and Compose run recorded below. The browser booking flow was not exercised.
+- Date of this status pass: 2026-12-13.
+- Branch: `dev` (`1508da46` + Track A Spring Boot & docs pass). `main` (`99754299`) is behind `dev`.
 - `backend_legacy` is the rollback monolith. Traffic has not been cut over.
-- `backend/` now contains the microservice stack, not placeholder folders: Spring Boot Catalog, Showtime, Booking, Analytics, and Recommendation, plus ASP.NET Identity, Facility, Payment, Notification, and the YARP API Gateway. Keycloak is in Compose.
-- The August 2026 verification numbers in `MIGRATION_STATUS.md` still stand as historical evidence. They do not cover the later frontend, payment, notification, gateway, and facility merges.
+- `backend/` contains **12 active microservices**:
+  - 6 Spring Boot 3.3 services (`catalog-service :8081`, `showtime-service :8082`, `booking-service :8083`, `analytics-service :8084`, `recommendation-service :8085`, `rental-service :8086`).
+  - 5 ASP.NET Core 9 services (`api-gateway :5000`, `identity-service :5001`, `facility-service :5002`, `payment-service :5003`, `notification-service :5004`).
+  - 1 Python 3.12 FastAPI service (`ai-chatbot-service :5005` → `:8000`, CineBot `pgvector 0.8.1` RAG).
+- Shared Compose infra: Keycloak (`:8080`), single PostgreSQL 18 + `pgvector 0.8.1` (`:5432`, 11 logical DBs), Redis 7 (`:6379` + showtime `:6380`), RabbitMQ 3.13, Neo4j 5.23, MongoDB 6, Frontend Nginx (`:5173`).
+
+## Verification on 2026-12-13 (Track A — Spring Boot + Docs)
+
+- **Spring Boot 6-module test run** (`mvn -B test` across all 6 modules): **349 tests, 0 failures, 0 errors, 0 skipped**:
+  - `catalog-service`: 65 passed (including new Vietnamese diacritic-insensitive ranked content search + snippet tests)
+  - `showtime-service`: 62 passed
+  - `booking-service`: 121 passed (including new `OrderControllerTest` verifying `POST /api/orders/{id}/pay` is locked by default)
+  - `analytics-service`: 18 passed (explicit `order.paid`/`order.refunded` bindings, safe ignore of `order.created`/`order.cancelled`, `analytics_users` upsert)
+  - `recommendation-service`: 39 passed (including Neo4j Testcontainers + explicit `order.paid`/`order.refunded` bindings)
+  - `rental-service`: 44 passed (including new `RentalActorResolverTest` zero-hop `X-Cinema-Id` scope + disabled direct online confirm guard)
+- **ASP.NET unit test run** (`dotnet test --filter "FullyQualifiedName~Unit"`): **302 passed, 0 failed** (Facility 45, Identity 115, Payment 72, Notification 70). ASP.NET integration tests and live Docker E2E were not re-run in this Track A pass; remaining ASP.NET hardening items are tracked in `docs/ASPNET_TRACK_B_HANDOFF.md`.
 
 ## Uncertainty ratings (2026-10-25)
 

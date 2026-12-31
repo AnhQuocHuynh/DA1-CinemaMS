@@ -12,6 +12,9 @@ import lombok.NoArgsConstructor;
 public class StaffValidationStatsResponse {
     private long totalValidated;
     private long pendingCheckIns;
+    private long expiredTickets;
     private long totalBookings;
     private int validatorsOnline;
+    private long validatedDelta;
+    private int validatedDeltaPercent;
 }

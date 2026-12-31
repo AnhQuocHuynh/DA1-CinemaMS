@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/admin/dashboard")
@@ -68,6 +69,14 @@ public class DashboardController {
         return ResponseEntity.ok(ApiResponse.success(
             dashboardAnalyticsService.getPopularMovies(from, to, limit),
             "Popular movies loaded"
+        ));
+    }
+
+    @GetMapping("/movie-booking-counts")
+    public ResponseEntity<ApiResponse<Map<String, Long>>> getMovieBookingCounts() {
+        return ResponseEntity.ok(ApiResponse.success(
+            dashboardAnalyticsService.getMovieBookingCounts(),
+            "Movie booking counts loaded"
         ));
     }
 }

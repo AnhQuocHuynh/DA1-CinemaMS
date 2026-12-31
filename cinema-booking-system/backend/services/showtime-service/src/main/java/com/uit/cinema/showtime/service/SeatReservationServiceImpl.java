@@ -9,9 +9,11 @@ import com.uit.cinema.showtime.service.contract.SeatBookingRequest;
 import com.uit.cinema.showtime.service.contract.SeatBookingResult;
 import com.uit.cinema.showtime.service.contract.SeatHoldValidationResult;
 import com.uit.cinema.showtime.service.contract.SeatReleaseRequest;
+import com.uit.cinema.showtime.service.contract.SeatStatusChangeEvent;
 import com.uit.cinema.showtime.service.contract.SeatView;
-import com.uit.cinema.showtime.service.contract.ShowtimeSeatView;
 import com.uit.cinema.showtime.service.contract.ShowtimeScheduleView;
+import com.uit.cinema.showtime.service.contract.ShowtimeSeatView;
+import com.uit.cinema.showtime.service.contract.ShowtimeSeatsUpdatedEvent;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
@@ -24,10 +26,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
@@ -41,11 +46,13 @@ public class SeatReservationServiceImpl implements SeatReservationService {
     private final ShowtimeSeatRepository showtimeSeatRepository;
     private final ShowtimeRepository showtimeRepository;
     private final RedisTemplate<String, Object> redisTemplate;
+    private final SeatRealtimePublisher seatRealtimePublisher;
 
     @Override
     @Transactional(readOnly = true)
     public SeatHoldValidationResult validateHeldSeats(SeatBookingRequest request) {
         validateRequest(request);
+        assertShowtimeActiveForReservation(request.showtimeId());
         List<ShowtimeSeat> seats = loadAndValidateSeats(
             request.showtimeId(),
             request.seatIds(),
@@ -61,6 +68,7 @@ public class SeatReservationServiceImpl implements SeatReservationService {
     @Transactional(readOnly = true)
     public SeatHoldValidationResult validateAvailableSeats(SeatBookingRequest request) {
         validateRequest(request);
+        assertShowtimeActiveForReservation(request.showtimeId());
         List<ShowtimeSeat> seats = loadAndValidateSeats(
             request.showtimeId(),
             request.seatIds(),
@@ -78,6 +86,7 @@ public class SeatReservationServiceImpl implements SeatReservationService {
         if (request.userId() == null) {
             throw new CustomException("Seat hold owner is required", HttpStatus.BAD_REQUEST, "SEAT_HOLD_OWNER_REQUIRED");
         }
+        assertShowtimeActiveForReservation(request.showtimeId());
         List<ShowtimeSeat> seats = loadAndValidateSeats(request.showtimeId(), request.seatIds(), null, null, null);
         String requesterId = String.valueOf(request.userId());
 
@@ -126,6 +135,13 @@ public class SeatReservationServiceImpl implements SeatReservationService {
         }
         showtimeSeatRepository.saveAll(seats);
         deleteHoldKeysAfterCommit(request.showtimeId(), request.seatIds());
+        publishSeatChanges(
+            request.showtimeId(),
+            request.seatIds().stream()
+                .map(seatId -> new SeatStatusChangeEvent(seatId, "sold", null, null))
+                .toList(),
+            "BOOKED"
+        );
 
         log.info("Confirmed {} held seats as BOOKED for showtime {}", seats.size(), request.showtimeId());
         return new SeatBookingResult(request.showtimeId(), request.seatIds(), seats.size(), toSeatViews(seats));
@@ -135,6 +151,7 @@ public class SeatReservationServiceImpl implements SeatReservationService {
     @Transactional
     public SeatBookingResult bookAvailableSeats(SeatBookingRequest request) {
         validateRequest(request);
+        assertShowtimeActiveForReservation(request.showtimeId());
         List<ShowtimeSeat> seats = loadAndValidateSeats(
             request.showtimeId(),
             request.seatIds(),
@@ -147,6 +164,13 @@ public class SeatReservationServiceImpl implements SeatReservationService {
             seat.setStatus(ShowtimeSeat.SeatStatus.BOOKED);
         }
         showtimeSeatRepository.saveAll(seats);
+        publishSeatChanges(
+            request.showtimeId(),
+            request.seatIds().stream()
+                .map(seatId -> new SeatStatusChangeEvent(seatId, "sold", null, null))
+                .toList(),
+            "BOOKED"
+        );
 
         log.info("Direct-booked {} available seats for showtime {}", seats.size(), request.showtimeId());
         return new SeatBookingResult(request.showtimeId(), request.seatIds(), seats.size(), toSeatViews(seats));
@@ -158,15 +182,26 @@ public class SeatReservationServiceImpl implements SeatReservationService {
         validateRequest(request);
         List<ShowtimeSeat> seats = loadAndValidateSeats(request.showtimeId(), request.seatIds(), null, null, null);
 
+        List<Long> releasedSeatIds = new ArrayList<>();
         for (ShowtimeSeat seat : seats) {
             if (seat.getStatus() == ShowtimeSeat.SeatStatus.HELD) {
                 seat.setStatus(ShowtimeSeat.SeatStatus.AVAILABLE);
                 seat.setHeldByUserId(null);
                 seat.setHoldExpiresAt(null);
+                releasedSeatIds.add(seat.getId());
             }
         }
         showtimeSeatRepository.saveAll(seats);
         deleteHoldKeysAfterCommit(request.showtimeId(), request.seatIds());
+        if (!releasedSeatIds.isEmpty()) {
+            publishSeatChanges(
+                request.showtimeId(),
+                releasedSeatIds.stream()
+                    .map(seatId -> new SeatStatusChangeEvent(seatId, "available", null, null))
+                    .toList(),
+                "RELEASED"
+            );
+        }
 
         log.info("Released hold for {} seats in showtime {}", seats.size(), request.showtimeId());
     }
@@ -177,14 +212,25 @@ public class SeatReservationServiceImpl implements SeatReservationService {
         validateReleaseRequest(request);
         List<ShowtimeSeat> seats = loadAndValidateSeats(request.showtimeId(), request.seatIds(), null, null, null);
 
+        List<Long> releasedSeatIds = new ArrayList<>();
         for (ShowtimeSeat seat : seats) {
             if (seat.getStatus() == ShowtimeSeat.SeatStatus.BOOKED) {
                 seat.setStatus(ShowtimeSeat.SeatStatus.AVAILABLE);
                 seat.setHeldByUserId(null);
                 seat.setHoldExpiresAt(null);
+                releasedSeatIds.add(seat.getId());
             }
         }
         showtimeSeatRepository.saveAll(seats);
+        if (!releasedSeatIds.isEmpty()) {
+            publishSeatChanges(
+                request.showtimeId(),
+                releasedSeatIds.stream()
+                    .map(seatId -> new SeatStatusChangeEvent(seatId, "available", null, null))
+                    .toList(),
+                "RELEASED"
+            );
+        }
 
         log.info("Released {} booked seats for showtime {}", seats.size(), request.showtimeId());
     }
@@ -204,6 +250,24 @@ public class SeatReservationServiceImpl implements SeatReservationService {
         }
         return showtimeRepository.findById(showtimeId)
             .map(this::toScheduleView);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ShowtimeScheduleView> findSchedules(Collection<Long> showtimeIds) {
+        if (showtimeIds == null || showtimeIds.isEmpty()) {
+            return List.of();
+        }
+        List<Long> distinctIds = showtimeIds.stream()
+            .filter(Objects::nonNull)
+            .distinct()
+            .toList();
+        if (distinctIds.isEmpty()) {
+            return List.of();
+        }
+        return showtimeRepository.findAllByIdIn(distinctIds).stream()
+            .map(this::toScheduleView)
+            .toList();
     }
 
     @Override
@@ -232,6 +296,18 @@ public class SeatReservationServiceImpl implements SeatReservationService {
             showtime.getEndTime(),
             showtime.getStatus() != null ? showtime.getStatus().name() : null
         );
+    }
+
+    private void assertShowtimeActiveForReservation(Long showtimeId) {
+        Showtime showtime = showtimeRepository.findById(showtimeId)
+            .orElseThrow(() -> new CustomException("Showtime not found", HttpStatus.NOT_FOUND, "SHOWTIME_NOT_FOUND"));
+        if (showtime.getStatus() == Showtime.Status.CANCELLED) {
+            throw new CustomException("Showtime has been cancelled", HttpStatus.CONFLICT, "SHOWTIME_CANCELLED");
+        }
+        if (showtime.getStatus() == Showtime.Status.ENDED
+                || (showtime.getEndTime() != null && LocalDateTime.now().isAfter(showtime.getEndTime()))) {
+            throw new CustomException("Showtime has already ended", HttpStatus.CONFLICT, "SHOWTIME_ENDED");
+        }
     }
 
     private void validateRequest(SeatBookingRequest request) {
@@ -366,6 +442,15 @@ public class SeatReservationServiceImpl implements SeatReservationService {
                 deleteHoldKeys(showtimeId, seatIds);
             }
         });
+    }
+
+    private void publishSeatChanges(Long showtimeId, List<SeatStatusChangeEvent> changes, String eventType) {
+        if (seatRealtimePublisher == null || changes == null || changes.isEmpty()) {
+            return;
+        }
+        seatRealtimePublisher.publishSeatsUpdated(
+            new ShowtimeSeatsUpdatedEvent(showtimeId, changes, eventType, Instant.now())
+        );
     }
 
     private SeatHoldValidationResult toValidationResult(List<ShowtimeSeat> seats) {

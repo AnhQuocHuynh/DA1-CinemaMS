@@ -1,31 +1,20 @@
 # Backend Migration Status
 
-Updated: 2026-10-11
+Updated: 2026-12-13
 
 ## Executive Decision
 
-Spring Catalog, Showtime, Booking, Analytics, and Recommendation were
-migration-prepared by 2026-08-07. Since then, Keycloak, the YARP gateway,
-ASP.NET Facility, Identity, Payment, and Notification have landed on
-`refactor-compose-single-postgres` (HEAD `ebdfb9d` when this note was written).
+All **12 microservices** (6 Spring Boot, 5 ASP.NET Core 9, 1 Python 3.12 FastAPI) plus Keycloak and Frontend SPA are implemented and wired on `dev`. On 2026-12-13, the Track A Spring Boot pass passed **349/349 Maven tests** across all 6 Spring modules (`catalog` 65, `showtime` 62, `booking` 121, `analytics` 18, `recommendation` 39, `rental` 44) and ASP.NET unit tests passed **302/302** (Facility 45, Identity 115, Payment 72, Notification 70).
 
-That merge is source presence, not a new cutover proof. On 2026-10-11 the
-current Spring reactor passed `mvn clean verify` (180 tests) and the frontend
-production build passed. Compose was started locally. The scripted smoke stops
-because facility health is `/health`, not `/actuator/health`. ASP.NET facility,
-identity, and payment tests have failures. The payment saga, notification
-email, and booking UI were not run. Counts are in
-`../../docs/CURRENT_STATE.md`.
-
-This does **not** mean the product is ready for traffic cutover. The remaining
-work is a live integrated run (gateway auth, payment events, notification
-email, staff routes), then a rehearsal against the canonical copied database
-snapshot and an approved traffic/rollback procedure.
+This does **not** mean the product is ready for production traffic cutover. Remaining blockers before cutover are:
+- ASP.NET Track B security & runtime fixes (`docs/ASPNET_TRACK_B_HANDOFF.md`),
+- Section 14 real-token Keycloak security suite + enabling `CINEMA_SECURITY_JWT_ENABLED=true`,
+- Full 12-service live E2E + canonical PostgreSQL 18 snapshot migration & rollback rehearsal.
 
 Until those gates pass:
 
-- `backend_legacy` remains the complete runnable backend and rollback source.
-- `CINEMA_SECURITY_JWT_ENABLED` remains `false` in the standalone Spring stack.
+- `backend_legacy` remains the rollback monolith.
+- `CINEMA_SECURITY_JWT_ENABLED` remains `false` in Compose.
 - Public traffic must not be routed directly to extracted service ports.
 - No canonical database or production write traffic has been migrated.
 

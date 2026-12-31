@@ -5,9 +5,12 @@ import com.uit.cinema.booking.entity.Order;
 import com.uit.cinema.booking.entity.Ticket;
 import com.uit.cinema.booking.mapper.TicketMapper;
 import com.uit.cinema.booking.repository.TicketRepository;
+import com.uit.cinema.booking.security.AuthenticatedUserIdResolver;
 import com.uit.cinema.booking.service.TicketGenerationService;
 import com.uit.cinema.catalog.service.CatalogReadService;
+import com.uit.cinema.core.exception.CustomException;
 import com.uit.cinema.facility.service.FacilityReadService;
+import com.uit.cinema.facility.service.contract.FacilityRoomView;
 import com.uit.cinema.showtime.service.SeatReservationService;
 import com.uit.cinema.showtime.service.contract.ShowtimeScheduleView;
 import com.uit.cinema.showtime.service.contract.ShowtimeSeatView;
@@ -24,7 +27,10 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -42,6 +48,8 @@ class TicketServiceImplTest {
     private CatalogReadService catalogReadService;
     @Mock
     private FacilityReadService facilityReadService;
+    @Mock
+    private AuthenticatedUserIdResolver authenticatedUserIdResolver;
 
     @InjectMocks
     private TicketServiceImpl ticketService;
@@ -119,6 +127,7 @@ class TicketServiceImplTest {
         mapped.setStatus(Ticket.TicketStatus.CHECKED_IN);
         mapped.setShowtimeSeatId(11L);
 
+        when(authenticatedUserIdResolver.currentStaffCinemaId()).thenReturn(Optional.empty());
         when(ticketGenerationService.checkIn("TK-1")).thenReturn(ticket);
         when(ticketMapper.toResponse(ticket)).thenReturn(mapped);
 
@@ -126,6 +135,67 @@ class TicketServiceImplTest {
 
         assertEquals(Ticket.TicketStatus.CHECKED_IN, result.getStatus());
         assertFalse(result.getRefundable());
+    }
+
+    @Test
+    void checkIn_StaffMatchingCinema_Succeeds() {
+        Ticket validTicket = Ticket.builder()
+            .id(1L)
+            .ticketCode("TK-MATCH")
+            .status(Ticket.TicketStatus.VALID)
+            .showtimeSeatId(11L)
+            .build();
+        Ticket checkedInTicket = Ticket.builder()
+            .id(1L)
+            .ticketCode("TK-MATCH")
+            .status(Ticket.TicketStatus.CHECKED_IN)
+            .showtimeSeatId(11L)
+            .build();
+        TicketResponse mapped = new TicketResponse();
+        mapped.setId(1L);
+        mapped.setStatus(Ticket.TicketStatus.CHECKED_IN);
+        mapped.setShowtimeSeatId(11L);
+
+        when(authenticatedUserIdResolver.currentStaffCinemaId()).thenReturn(Optional.of(5L));
+        when(ticketRepository.findByTicketCode("TK-MATCH")).thenReturn(Optional.of(validTicket));
+        when(seatReservationService.findSeat(11L))
+            .thenReturn(Optional.of(new ShowtimeSeatView(11L, 30L, 40L, BigDecimal.TEN, "BOOKED")));
+        when(seatReservationService.findSchedule(30L))
+            .thenReturn(Optional.of(new ShowtimeScheduleView(30L, 1L, null, 2L, LocalDateTime.now().plusHours(2), LocalDateTime.now().plusHours(4), "SCHEDULED")));
+        when(facilityReadService.findRoom(2L))
+            .thenReturn(Optional.of(new FacilityRoomView(2L, "Room 2", 5L, "Cinema 5")));
+        when(ticketGenerationService.checkIn("TK-MATCH")).thenReturn(checkedInTicket);
+        when(ticketMapper.toResponse(checkedInTicket)).thenReturn(mapped);
+
+        TicketResponse result = ticketService.checkIn("TK-MATCH");
+
+        assertEquals(Ticket.TicketStatus.CHECKED_IN, result.getStatus());
+        verify(ticketGenerationService).checkIn("TK-MATCH");
+    }
+
+    @Test
+    void checkIn_StaffDifferentCinema_ThrowsForbidden() {
+        Ticket validTicket = Ticket.builder()
+            .id(1L)
+            .ticketCode("TK-OTHER")
+            .status(Ticket.TicketStatus.VALID)
+            .showtimeSeatId(11L)
+            .build();
+
+        when(authenticatedUserIdResolver.currentStaffCinemaId()).thenReturn(Optional.of(5L));
+        when(ticketRepository.findByTicketCode("TK-OTHER")).thenReturn(Optional.of(validTicket));
+        when(seatReservationService.findSeat(11L))
+            .thenReturn(Optional.of(new ShowtimeSeatView(11L, 30L, 40L, BigDecimal.TEN, "BOOKED")));
+        when(seatReservationService.findSchedule(30L))
+            .thenReturn(Optional.of(new ShowtimeScheduleView(30L, 1L, null, 2L, LocalDateTime.now().plusHours(2), LocalDateTime.now().plusHours(4), "SCHEDULED")));
+        when(facilityReadService.findRoom(2L))
+            .thenReturn(Optional.of(new FacilityRoomView(2L, "Room 2", 9L, "Cinema 9")));
+
+        CustomException ex = assertThrows(CustomException.class, () -> ticketService.checkIn("TK-OTHER"));
+
+        assertEquals(403, ex.getStatus().value());
+        assertEquals("STAFF_CINEMA_MISMATCH", ex.getErrorCode());
+        verify(ticketGenerationService, never()).checkIn("TK-OTHER");
     }
 
     @Test

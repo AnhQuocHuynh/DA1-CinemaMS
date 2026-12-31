@@ -313,9 +313,11 @@ public class ShowtimeServiceImpl implements ShowtimeService {
     private ShowtimeSeatResponse toRealtimeSeatResponse(Long showtimeId, ShowtimeSeat seat) {
         ShowtimeSeatResponse response = showtimeMapper.toSeatResponse(seat);
         Long ttlSeconds = resolveHoldTtlSeconds(showtimeId, seat);
+        String displayedStatus = mapDisplayedStatus(seat, ttlSeconds);
         response.setHoldTtlSeconds(ttlSeconds);
         response.setSeatId(String.valueOf(seat.getId()));
-        response.setStatus(mapDisplayedStatus(seat, ttlSeconds));
+        response.setStatus(displayedStatus);
+        response.setHeldByUserId("holding".equals(displayedStatus) ? resolveActiveHolderUserId(showtimeId, seat) : null);
 
         facilityReadService.findSeatTemplate(seat.getSeatTemplateId()).ifPresent(template -> {
             response.setRowLabel(template.rowLabel());
@@ -378,6 +380,23 @@ public class ShowtimeServiceImpl implements ShowtimeService {
             return null;
         }
         return remaining;
+    }
+
+    private Long resolveActiveHolderUserId(Long showtimeId, ShowtimeSeat seat) {
+        if (seat.getHeldByUserId() != null) {
+            return seat.getHeldByUserId();
+        }
+        try {
+            var ops = redisTemplate.opsForValue();
+            Object holder = ops != null ? ops.get(SeatHoldPolicy.holdKey(showtimeId, seat.getId())) : null;
+            if (holder == null) {
+                return null;
+            }
+            return Long.valueOf(holder.toString().trim());
+        } catch (DataAccessException | NumberFormatException exception) {
+            log.warn("Unable to resolve Redis hold owner for showtime {} seat {}", showtimeId, seat.getId());
+            return null;
+        }
     }
 
     private Long readRedisTtl(Long showtimeId, Long seatId) {

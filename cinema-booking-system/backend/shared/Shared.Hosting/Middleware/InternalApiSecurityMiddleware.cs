@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 
 namespace CinemaBooking.Shared.Hosting.Middleware;
@@ -25,15 +27,21 @@ public class InternalApiSecurityMiddleware
             return;
         }
 
-        var configuredToken = _configuration["InternalApi:Token"] ?? _configuration["INTERNAL_API_TOKEN"];
+        var configuredToken = _configuration["INTERNAL_API_TOKEN"];
+        if (string.IsNullOrWhiteSpace(configuredToken))
+        {
+            configuredToken = _configuration["InternalApi:Token"];
+        }
         if (string.IsNullOrWhiteSpace(configuredToken))
         {
             await WriteUnauthorizedResponse(context, "Internal API token is not configured.");
             return;
         }
 
-        if (!context.Request.Headers.TryGetValue(TokenHeader, out var providedToken) || 
-            !string.Equals(providedToken.ToString(), configuredToken, StringComparison.Ordinal))
+        if (!context.Request.Headers.TryGetValue(TokenHeader, out var providedToken) ||
+            !CryptographicOperations.FixedTimeEquals(
+                Encoding.UTF8.GetBytes(providedToken.ToString()),
+                Encoding.UTF8.GetBytes(configuredToken)))
         {
             await WriteUnauthorizedResponse(context, "Invalid internal token");
             return;

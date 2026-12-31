@@ -1,6 +1,7 @@
 package com.uit.cinema.catalog.service.Impl;
 
 import com.uit.cinema.catalog.dto.request.EventRequest;
+import com.uit.cinema.catalog.dto.request.EventUpdateRequest;
 import com.uit.cinema.catalog.dto.response.EventResponse;
 import com.uit.cinema.catalog.entity.Event;
 import com.uit.cinema.catalog.mapper.EventMapper;
@@ -65,6 +66,25 @@ public class EventServiceImpl implements EventService {
         );
 
         return eventMapper.toResponse(savedEvent);
+    }
+
+    @Override
+    @Transactional
+    public EventResponse updateEvent(Long id, EventUpdateRequest request) {
+        Event existing = getEventEntityById(id);
+        boolean wasActive = existing.isActive();
+
+        eventMapper.updateEntity(existing, request);
+        if (request.getActive() != null) {
+            existing.setActive(request.getActive());
+        }
+
+        Event updated = eventRepository.save(existing);
+        if (wasActive && !updated.isActive()) {
+            eventShowtimeClient.deleteByEvent(id);
+        }
+
+        return eventMapper.toResponse(updated);
     }
 
     @Override

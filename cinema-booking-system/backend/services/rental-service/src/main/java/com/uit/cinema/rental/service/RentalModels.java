@@ -12,13 +12,21 @@ public final class RentalModels {
     private RentalModels() {
     }
 
-    public record Actor(Long userId, String realmRole, List<Long> cinemaIds) {
+    public record Actor(Long userId, String realmRole, Long cinemaId) {
         public boolean admin() {
-            return "ADMIN".equals(realmRole);
+            return "ADMIN".equalsIgnoreCase(realmRole);
         }
 
-        public boolean staffOf(Long cinemaId) {
-            return "STAFF".equals(realmRole) && cinemaIds != null && cinemaIds.contains(cinemaId);
+        public boolean staff() {
+            return "STAFF".equalsIgnoreCase(realmRole);
+        }
+
+        public boolean staffOf(Long targetCinemaId) {
+            return staff() && cinemaId != null && cinemaId.equals(targetCinemaId);
+        }
+
+        public boolean canManage(Long targetCinemaId) {
+            return admin() || staffOf(targetCinemaId);
         }
     }
 
@@ -33,7 +41,21 @@ public final class RentalModels {
     public record RentalView(Long id, Long userId, Long cinemaId, Long roomId, Long movieId, LocalDateTime startTime,
                              LocalDateTime endTime, BigDecimal pricePerHour, BigDecimal totalAmount, RentalStatus status,
                              String paymentMethod, String decisionReason, LocalDateTime expiresAt,
-                             BigDecimal refundAmount, RefundStatus refundStatus) {
+                             BigDecimal refundAmount, RefundStatus refundStatus,
+                             String customerName, String customerEmail) {
+        public RentalView(Long id, Long userId, Long cinemaId, Long roomId, Long movieId, LocalDateTime startTime,
+                          LocalDateTime endTime, BigDecimal pricePerHour, BigDecimal totalAmount, RentalStatus status,
+                          String paymentMethod, String decisionReason, LocalDateTime expiresAt,
+                          BigDecimal refundAmount, RefundStatus refundStatus) {
+            this(id, userId, cinemaId, roomId, movieId, startTime, endTime, pricePerHour, totalAmount, status,
+                paymentMethod, decisionReason, expiresAt, refundAmount, refundStatus, null, null);
+        }
+    }
+
+    public record RoomRateItem(Long roomId, BigDecimal pricePerHour, boolean active) {
+    }
+
+    public record RoomRatesResponse(BigDecimal defaultPricePerHour, List<RoomRateItem> rates) {
     }
 
     public record BusySlot(String source, LocalDateTime startTime, LocalDateTime endTime, String status) {

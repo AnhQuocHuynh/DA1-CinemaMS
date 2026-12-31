@@ -1,15 +1,18 @@
+using CinemaBooking.Shared.Hosting.Security;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
 using System.Security.Claims;
-using System.Text.Json;
 
 namespace CinemaBooking.Shared.Hosting.Extensions;
 
 public static class AuthenticationExtensions
 {
-    public static IServiceCollection AddCinemaAuthentication(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddCinemaAuthentication(
+        this IServiceCollection services,
+        IConfiguration configuration,
+        Action<JwtBearerOptions>? configureOptions = null)
     {
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             .AddJwtBearer(options =>
@@ -36,48 +39,50 @@ public static class AuthenticationExtensions
                         var identity = context.Principal?.Identity as ClaimsIdentity;
                         if (identity == null) return Task.CompletedTask;
 
-                        // 1. Map Keycloak realm roles to standard Role claims
-                        var realmAccess = context.Principal?.FindFirst("realm_access");
-                        if (realmAccess != null)
+                        // 1. Map canonical Keycloak realm roles to standard Role claims
+                        KeycloakRoleMapper.AddCanonicalRoleClaims(identity, context.Principal!);
+
+                        // 2. Prefer signed user_id JWT claim; fall back to Gateway-injected X-User-Id during transition
+                        string? resolvedUserId = null;
+                        var signedUserId = context.Principal?.FindFirst("user_id")?.Value;
+                        context.Request.Headers.TryGetValue("X-User-Id", out var userIdValues);
+                        var headerUserId = userIdValues.ToString().Trim();
+
+                        if (long.TryParse(signedUserId, out var parsedSigned) && parsedSigned > 0)
                         {
-                            var parsed = JsonDocument.Parse(realmAccess.Value);
-                            if (parsed.RootElement.TryGetProperty("roles", out var roles))
+                            resolvedUserId = parsedSigned.ToString();
+                            if (!string.IsNullOrEmpty(headerUserId) &&
+                                !string.Equals(headerUserId, resolvedUserId, StringComparison.Ordinal))
                             {
-                                foreach (var role in roles.EnumerateArray())
-                                {
-                                    var roleStr = role.GetString()?.ToUpperInvariant();
-                                    if (!string.IsNullOrEmpty(roleStr))
-                                    {
-                                        identity?.AddClaim(new Claim(ClaimTypes.Role, roleStr));
-                                    }
-                                }
+                                context.Fail("X-User-Id does not match the signed user_id claim.");
+                                return Task.CompletedTask;
                             }
                         }
-
-                        // 2. Read X-User-Id from API Gateway headers to map UUID to internal ID if needed
-                        if (context.Request.Headers.TryGetValue("X-User-Id", out var userIdValues))
+                        else if (!string.IsNullOrEmpty(headerUserId) &&
+                                 long.TryParse(headerUserId, out var parsedHeader) &&
+                                 parsedHeader > 0)
                         {
-                            var userIdStr = userIdValues.ToString();
-                            if (!string.IsNullOrEmpty(userIdStr))
+                            // Transitional Gateway mapping — service ports must not be exposed publicly in production.
+                            resolvedUserId = parsedHeader.ToString();
+                        }
+
+                        if (resolvedUserId != null)
+                        {
+                            identity.AddClaim(new Claim("internal_user_id", resolvedUserId));
+
+                            var existingNameId = identity.FindFirst(ClaimTypes.NameIdentifier);
+                            if (existingNameId != null)
                             {
-                                // Add as an internal user ID or overwrite NameIdentifier
-                                // Using a custom claim to avoid breaking standard JWT NameIdentifier logic
-                                identity.AddClaim(new Claim("internal_user_id", userIdStr));
-                                
-                                // PaymentService overwrites NameIdentifier, while Identity adds internal_user_id.
-                                // We will add both here so all services have access to it via NameIdentifier and internal_user_id.
-                                var existingNameId = identity.FindFirst(ClaimTypes.NameIdentifier);
-                                if (existingNameId != null)
-                                {
-                                    identity.RemoveClaim(existingNameId);
-                                }
-                                identity.AddClaim(new Claim(ClaimTypes.NameIdentifier, userIdStr));
+                                identity.RemoveClaim(existingNameId);
                             }
+                            identity.AddClaim(new Claim(ClaimTypes.NameIdentifier, resolvedUserId));
                         }
 
                         return Task.CompletedTask;
                     }
                 };
+
+                configureOptions?.Invoke(options);
             });
             
         services.AddAuthorization();

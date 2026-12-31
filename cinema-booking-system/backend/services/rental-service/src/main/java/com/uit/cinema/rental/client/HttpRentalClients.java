@@ -11,14 +11,18 @@ import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 @Component
 public class HttpRentalClients implements
     RentalClients.FacilityRoomClient,
     RentalClients.MovieClient,
     RentalClients.ShowtimeSlotClient,
-    RentalClients.CinemaScopeClient {
+    RentalClients.UserSummaryClient {
 
     private final RestClient facility;
     private final RestClient catalog;
@@ -128,22 +132,36 @@ public class HttpRentalClients implements
     }
 
     @Override
-    public RentalClients.CinemaScope scopeOf(Long userId) {
+    public Map<Long, RentalClients.UserSummary> getUsersByIds(Collection<Long> userIds) {
+        if (userIds == null || userIds.isEmpty()) {
+            return Map.of();
+        }
+        List<Long> distinctIds = userIds.stream()
+            .filter(Objects::nonNull)
+            .filter(id -> id > 0)
+            .distinct()
+            .toList();
+        if (distinctIds.isEmpty()) {
+            return Map.of();
+        }
         try {
-            ApiResponse<ScopePayload> response = identity.get()
-                .uri("/internal/users/{id}/cinema-scope", userId)
+            ApiResponse<List<UserSummaryPayload>> response = identity.post()
+                .uri("/internal/users/batch")
+                .body(Map.of("ids", distinctIds))
                 .retrieve()
                 .body(new ParameterizedTypeReference<>() {});
-            if (response == null || response.getData() == null || response.getData().realmRole == null) {
-                throw new CustomException("Identity is unavailable", HttpStatus.SERVICE_UNAVAILABLE, "IDENTITY_UNAVAILABLE");
+            if (response == null || response.getData() == null) {
+                return Map.of();
             }
-            ScopePayload scope = response.getData();
-            List<Long> cinemas = scope.cinemaIds == null ? List.of() : scope.cinemaIds;
-            return new RentalClients.CinemaScope(scope.realmRole, cinemas);
-        } catch (CustomException ex) {
-            throw ex;
+            Map<Long, RentalClients.UserSummary> result = new LinkedHashMap<>();
+            for (UserSummaryPayload item : response.getData()) {
+                if (item != null && item.id != null) {
+                    result.put(item.id, new RentalClients.UserSummary(item.id, item.fullName, item.email, item.phone));
+                }
+            }
+            return result;
         } catch (RestClientException ex) {
-            throw new CustomException("Identity is unavailable", HttpStatus.SERVICE_UNAVAILABLE, "IDENTITY_UNAVAILABLE");
+            return Map.of();
         }
     }
 
@@ -164,9 +182,11 @@ public class HttpRentalClients implements
     }
 
     @com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
-    private static final class ScopePayload {
-        public String realmRole;
-        public List<Long> cinemaIds;
+    public static final class UserSummaryPayload {
+        public Long id;
+        public String fullName;
+        public String email;
+        public String phone;
     }
 
     @com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)

@@ -34,6 +34,8 @@ export const ShowtimeManagement: React.FC = () => {
 
   const [movieMap, setMovieMap] = useState<Record<number, string>>({});
   const [eventMap, setEventMap] = useState<Record<number, string>>({});
+  const [moviePosterMap, setMoviePosterMap] = useState<Record<number, string>>({});
+  const [eventPosterMap, setEventPosterMap] = useState<Record<number, string>>({});
 
   // ── Load all showtimes (all rooms across all theaters) ─────────────────────
   const loadAllShowtimes = useCallback(async () => {
@@ -63,12 +65,22 @@ export const ShowtimeManagement: React.FC = () => {
       setFlatRooms(rooms);
 
       const mMap: Record<number, string> = {};
-      movies.forEach(m => mMap[m.id] = m.title);
+      const mPosterMap: Record<number, string> = {};
+      movies.forEach((m) => {
+        mMap[m.id] = m.title;
+        if (m.posterUrl) mPosterMap[m.id] = m.posterUrl;
+      });
       setMovieMap(mMap);
+      setMoviePosterMap(mPosterMap);
 
       const eMap: Record<number, string> = {};
-      events.forEach(e => eMap[e.id] = e.name);
+      const ePosterMap: Record<number, string> = {};
+      events.forEach((e) => {
+        eMap[e.id] = e.name;
+        if (e.imageUrl) ePosterMap[e.id] = e.imageUrl;
+      });
       setEventMap(eMap);
+      setEventPosterMap(ePosterMap);
 
       const allShowtimes = await Promise.all(
         rooms.map((r) => showtimeService.getShowtimesByRoom(r.roomId)),
@@ -339,18 +351,29 @@ export const ShowtimeManagement: React.FC = () => {
                                           <div className="flex items-center gap-3">
                                             <div className="w-8 h-10 bg-surface-container-high rounded overflow-hidden flex-shrink-0">
                                               <img
-                                                src={genericPoster}
+                                                src={
+                                                  (st.movieId
+                                                    ? moviePosterMap[st.movieId]
+                                                    : st.eventId
+                                                      ? eventPosterMap[st.eventId]
+                                                      : undefined) || genericPoster
+                                                }
                                                 alt=""
                                                 className="w-full h-full object-cover"
+                                                onError={(e) => {
+                                                  const target = e.target as HTMLImageElement;
+                                                  target.onerror = null;
+                                                  target.src = genericPoster;
+                                                }}
                                               />
                                             </div>
                                             <div>
                                               {st.movieId ? (
-                                                <span className="text-xs font-bold bg-secondary-container text-primary px-2 py-0.5 rounded border border-blue-200">
+                                                <span className="text-xs font-bold bg-secondary-container text-primary px-2 py-0.5 rounded border border-primary/30">
                                                   {movieMap[st.movieId] || t('adminShowtime.movieFallback', { id: st.movieId, defaultValue: 'Movie #{{id}}' })}
                                                 </span>
                                               ) : st.eventId ? (
-                                                <span className="text-xs font-bold bg-amber-100 text-amber-700 px-2 py-0.5 rounded border border-amber-200">
+                                                <span className="text-xs font-bold bg-amber-500/10 text-amber-700 dark:text-amber-300 px-2 py-0.5 rounded border border-amber-500/30">
                                                   {eventMap[st.eventId] || t('adminShowtime.eventFallback', { id: st.eventId, defaultValue: 'Event #{{id}}' })}
                                                 </span>
                                               ) : (
@@ -367,9 +390,9 @@ export const ShowtimeManagement: React.FC = () => {
                                         <td className="px-8 py-4">
                                           <span
                                             className={`px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider border
-                                              ${st.status === 'SCHEDULED' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
-                                                st.status === 'ONGOING' ? 'bg-primary-container text-primary border-blue-200' :
-                                                  st.status === 'CANCELLED' ? 'bg-error-container text-red-600 border-error-container' :
+                                              ${st.status === 'SCHEDULED' ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30' :
+                                                st.status === 'ONGOING' ? 'bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30' :
+                                                  st.status === 'CANCELLED' ? 'bg-error-container text-on-error-container border-error-container' :
                                                     'bg-surface-container text-on-surface-variant border-outline-variant'}`}
                                           >
                                             {st.status}
@@ -398,11 +421,11 @@ export const ShowtimeManagement: React.FC = () => {
                                     <tr key={item.key} className="bg-amber-500/5 hover:bg-amber-500/10 transition-colors">
                                       <td className="px-8 py-4">
                                         <div className="flex items-center gap-3">
-                                          <div className="w-8 h-10 bg-amber-100 rounded flex items-center justify-center flex-shrink-0 text-amber-700 border border-amber-200">
+                                          <div className="w-8 h-10 bg-amber-500/10 rounded flex items-center justify-center flex-shrink-0 text-amber-700 dark:text-amber-300 border border-amber-500/30">
                                             <Lock size={16} />
                                           </div>
                                           <div>
-                                            <span className="text-xs font-bold bg-amber-100 text-amber-800 px-2 py-0.5 rounded border border-amber-300">
+                                            <span className="text-xs font-bold bg-amber-500/15 text-amber-800 dark:text-amber-300 px-2 py-0.5 rounded border border-amber-500/30">
                                               #RN-{r.id} • {t('adminShowtime.privateRental', 'Private Room Rental')}
                                             </span>
                                           </div>
@@ -410,7 +433,7 @@ export const ShowtimeManagement: React.FC = () => {
                                       </td>
                                       <td className="px-8 py-4 text-sm text-on-surface font-medium">{formatShowtime(r.startTime)}</td>
                                       <td className="px-8 py-4 text-sm text-secondary">
-                                        {formatShowtime(r.endTime)} <span className="text-[10px] text-amber-700 font-semibold">(+15m buffer)</span>
+                                        {formatShowtime(r.endTime)} <span className="text-[10px] text-amber-700 dark:text-amber-300 font-semibold">{t('adminShowtime.bufferNote', '(+15m buffer)')}</span>
                                       </td>
                                       <td className="px-8 py-4 text-sm text-on-surface">
                                         {formatVND(r.totalAmount)}
@@ -418,9 +441,9 @@ export const ShowtimeManagement: React.FC = () => {
                                       <td className="px-8 py-4">
                                         <span
                                           className={`px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider border
-                                            ${r.status === 'CONFIRMED' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
-                                              r.status === 'AWAITING_PAYMENT' ? 'bg-amber-50 text-amber-700 border-amber-200' :
-                                                'bg-blue-50 text-blue-700 border-blue-200'}`}
+                                            ${r.status === 'CONFIRMED' ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30' :
+                                              r.status === 'AWAITING_PAYMENT' ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30' :
+                                                'bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30'}`}
                                         >
                                           {r.status}
                                         </span>

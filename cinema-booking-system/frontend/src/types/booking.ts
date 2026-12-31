@@ -15,6 +15,8 @@ export interface Seat {
   price: number;       // in VND (parsed from decimal string)
   columnSpan: number;
   isPathway?: boolean;
+  heldByUserId?: number | null;
+  holdTtlSeconds?: number | null;
 }
 
 export interface SeatRow {
@@ -48,7 +50,7 @@ export interface BackendTicket {
   ticketCode: string;
   qrCodeData: string;   // base64 PNG
   price: string;
-  status: 'VALID' | 'USED' | 'CANCELLED' | 'CHECKED_IN' | 'REFUNDED';
+  status: 'VALID' | 'USED' | 'CANCELLED' | 'CHECKED_IN' | 'REFUNDED' | 'EXPIRED';
   seatLabel?: string;
   checkedInAt: string | null;
   createdAt: string;

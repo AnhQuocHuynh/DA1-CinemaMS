@@ -263,6 +263,118 @@ public class PayPalGatewayTests
 
         Assert.False(result.IsSuccess);
     }
+
+    [Fact]
+    public async Task RefundAsync_ShouldSendPayPalRequestIdHeader_AndReturnGatewayRefundId()
+    {
+        var config = CreateConfig();
+        string? capturedRequestId = null;
+        string? capturedPath = null;
+
+        var handler = new DynamicHttpMessageHandler(req =>
+        {
+            if (req.RequestUri!.AbsolutePath.Contains("/oauth2/token"))
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("{\"access_token\":\"tok\",\"expires_in\":3600}", Encoding.UTF8, "application/json")
+                };
+            }
+            if (req.Method == HttpMethod.Post && req.RequestUri!.AbsolutePath.Contains("/refund"))
+            {
+                capturedPath = req.RequestUri.AbsolutePath;
+                if (req.Headers.TryGetValues("PayPal-Request-Id", out var values))
+                    capturedRequestId = string.Join(",", values);
+
+                return new HttpResponseMessage(HttpStatusCode.Created)
+                {
+                    Content = new StringContent("{\"id\":\"PP_REF_999\",\"status\":\"COMPLETED\"}", Encoding.UTF8, "application/json")
+                };
+            }
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+
+        var factoryMock = new Mock<IHttpClientFactory>();
+        factoryMock.Setup(f => f.CreateClient("PayPal")).Returns(new HttpClient(handler));
+
+        var gateway = new PayPalGateway(config, NullLogger<PayPalGateway>.Instance, factoryMock.Object);
+
+        var result = await gateway.RefundAsync("CAP_123", 250000m, "VND", "  order-refund:77  ");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("PP_REF_999", result.GatewayRefundId);
+        Assert.Equal("order-refund:77", capturedRequestId);
+        Assert.Contains("/v2/payments/captures/CAP_123/refund", capturedPath);
+    }
+
+    [Fact]
+    public async Task RefundAsync_ShouldOmitPayPalRequestIdHeader_WhenIdempotencyKeyIsNull()
+    {
+        var config = CreateConfig();
+        bool headerPresent = false;
+
+        var handler = new DynamicHttpMessageHandler(req =>
+        {
+            if (req.RequestUri!.AbsolutePath.Contains("/oauth2/token"))
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("{\"access_token\":\"tok\",\"expires_in\":3600}", Encoding.UTF8, "application/json")
+                };
+            }
+            if (req.Method == HttpMethod.Post && req.RequestUri!.AbsolutePath.Contains("/refund"))
+            {
+                headerPresent = req.Headers.Contains("PayPal-Request-Id");
+                return new HttpResponseMessage(HttpStatusCode.Created)
+                {
+                    Content = new StringContent("{\"id\":\"PP_REF_1000\",\"status\":\"PENDING\"}", Encoding.UTF8, "application/json")
+                };
+            }
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+
+        var factoryMock = new Mock<IHttpClientFactory>();
+        factoryMock.Setup(f => f.CreateClient("PayPal")).Returns(new HttpClient(handler));
+
+        var gateway = new PayPalGateway(config, NullLogger<PayPalGateway>.Instance, factoryMock.Object);
+
+        var result = await gateway.RefundAsync("CAP_124", 10m, "USD");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("PP_REF_1000", result.GatewayRefundId);
+        Assert.False(headerPresent);
+    }
+
+    [Fact]
+    public async Task RefundAsync_ShouldReturnFailure_WhenPayPalReturnsErrorStatus()
+    {
+        var config = CreateConfig();
+        var handler = new DynamicHttpMessageHandler(req =>
+        {
+            if (req.RequestUri!.AbsolutePath.Contains("/oauth2/token"))
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("{\"access_token\":\"tok\",\"expires_in\":3600}", Encoding.UTF8, "application/json")
+                };
+            }
+            return new HttpResponseMessage(HttpStatusCode.UnprocessableEntity)
+            {
+                Content = new StringContent("{\"name\":\"UNPROCESSABLE_ENTITY\"}", Encoding.UTF8, "application/json")
+            };
+        });
+
+        var factoryMock = new Mock<IHttpClientFactory>();
+        factoryMock.Setup(f => f.CreateClient("PayPal")).Returns(new HttpClient(handler));
+
+        var gateway = new PayPalGateway(config, NullLogger<PayPalGateway>.Instance, factoryMock.Object);
+
+        var result = await gateway.RefundAsync("CAP_125", 10m, "USD", "order-refund:125");
+
+        Assert.False(result.IsSuccess);
+        Assert.Null(result.GatewayRefundId);
+        Assert.Contains("UnprocessableEntity", result.ErrorMessage);
+    }
 }
 
 /// <summary>

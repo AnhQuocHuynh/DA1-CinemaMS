@@ -135,4 +135,121 @@ public class OrderCancelledEventConsumerTests
                 (long)cmd.Metadata["orderId"] == 404L),
             It.IsAny<CancellationToken>()), Times.Once);
     }
+
+    [Fact]
+    public async Task ProcessMessageAsync_WhenPendingOrderTimeout_ShouldFormatUserFriendlyMessage()
+    {
+        // Arrange
+        var envelope = new EventEnvelope<OrderCancelledPayload>
+        {
+            EventId = Guid.NewGuid(),
+            EventType = "order.cancelled",
+            Source = "booking-service",
+            OccurredAt = DateTime.UtcNow,
+            SchemaVersion = 1,
+            Payload = new OrderCancelledPayload(29L, 15L, "PENDING_ORDER_TIMEOUT")
+        };
+
+        // Act
+        await _consumer.ProcessMessageAsync(envelope, CancellationToken.None);
+
+        // Assert
+        _mediatorMock.Verify(m => m.Send(
+            It.Is<SendNotificationCommand>(cmd =>
+                cmd.UserId == 15L &&
+                cmd.Type == NotificationType.BOOKING_CANCELLED &&
+                cmd.Title == "Reservation Cancelled for Order #29" &&
+                !cmd.Body.Contains("PENDING_ORDER_TIMEOUT") &&
+                cmd.Body.Contains("expired") &&
+                (string)cmd.Metadata["actionType"] == "ORDER_CANCELLED" &&
+                (string)cmd.Metadata["reasonCode"] == "PENDING_ORDER_TIMEOUT"),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task ProcessMessageAsync_WhenSeatsChanged_ShouldFormatUserFriendlyMessage()
+    {
+        // Arrange
+        var envelope = new EventEnvelope<OrderCancelledPayload>
+        {
+            EventId = Guid.NewGuid(),
+            EventType = "order.cancelled",
+            Source = "booking-service",
+            OccurredAt = DateTime.UtcNow,
+            SchemaVersion = 1,
+            Payload = new OrderCancelledPayload(30L, 15L, "SEATS_CHANGED")
+        };
+
+        // Act
+        await _consumer.ProcessMessageAsync(envelope, CancellationToken.None);
+
+        // Assert
+        _mediatorMock.Verify(m => m.Send(
+            It.Is<SendNotificationCommand>(cmd =>
+                !cmd.Body.Contains("SEATS_CHANGED") &&
+                cmd.Body.Contains("selected different seats") &&
+                (string)cmd.Metadata["reasonCode"] == "SEATS_CHANGED"),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Theory]
+    [InlineData("SHOWTIME_ENDED_AFTER_PAYMENT", "ended")]
+    [InlineData("SHOWTIME_CANCELLED_AFTER_PAYMENT", "cancelled")]
+    public async Task ProcessMessageAsync_WhenPostPaymentShowtimeCompensation_ShouldSendRefundNotification(
+        string reasonCode,
+        string expectedKeyword)
+    {
+        // Arrange
+        var envelope = new EventEnvelope<OrderCancelledPayload>
+        {
+            EventId = Guid.NewGuid(),
+            EventType = "order.cancelled",
+            Source = "booking-service",
+            OccurredAt = DateTime.UtcNow,
+            SchemaVersion = 1,
+            Payload = new OrderCancelledPayload(506L, 88L, reasonCode)
+        };
+
+        // Act
+        await _consumer.ProcessMessageAsync(envelope, CancellationToken.None);
+
+        // Assert
+        _mediatorMock.Verify(m => m.Send(
+            It.Is<SendNotificationCommand>(cmd =>
+                cmd.UserId == 88L &&
+                cmd.Type == NotificationType.BOOKING_CANCELLED &&
+                cmd.Title.Contains("Refunded") &&
+                cmd.Body.Contains("refund") &&
+                cmd.Body.Contains(expectedKeyword) &&
+                !cmd.Body.Contains(reasonCode) &&
+                (string)cmd.Metadata["actionType"] == "ORDER_REFUNDED_SEATS_UNAVAILABLE" &&
+                (string)cmd.Metadata["reasonCode"] == reasonCode),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task ProcessMessageAsync_WhenUnknownMachineCode_ShouldFallbackToFriendlyMessage()
+    {
+        // Arrange
+        var envelope = new EventEnvelope<OrderCancelledPayload>
+        {
+            EventId = Guid.NewGuid(),
+            EventType = "order.cancelled",
+            Source = "booking-service",
+            OccurredAt = DateTime.UtcNow,
+            SchemaVersion = 1,
+            Payload = new OrderCancelledPayload(707L, 99L, "CUSTOM_TIMEOUT_CODE")
+        };
+
+        // Act
+        await _consumer.ProcessMessageAsync(envelope, CancellationToken.None);
+
+        // Assert
+        _mediatorMock.Verify(m => m.Send(
+            It.Is<SendNotificationCommand>(cmd =>
+                !cmd.Body.Contains("CUSTOM_TIMEOUT_CODE") &&
+                cmd.Body.Contains("released") &&
+                (string)cmd.Metadata["reasonCode"] == "CUSTOM_TIMEOUT_CODE"),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
 }

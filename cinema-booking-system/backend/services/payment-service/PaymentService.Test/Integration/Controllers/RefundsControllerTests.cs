@@ -60,6 +60,30 @@ public class RefundsControllerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task RequestRefund_ShouldReturnForbidden_WhenPaymentBelongsToAnotherUser()
+    {
+        // Arrange
+        var payment = new Payment(9205, 205, 200000m, "VND", PaymentMethod.STRIPE);
+        payment.Complete("txn_9205", "success");
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PaymentDbContext>();
+            db.Payments.Add(payment);
+            await db.SaveChangesAsync();
+        }
+
+        _client.DefaultRequestHeaders.Add("Authorization", "Test 206:user");
+        var request = new RequestRefundRequest(200000m, "Trying to refund someone else's payment");
+
+        // Act
+        var response = await _client.PostAsJsonAsync($"/api/payments/{payment.Id}/refund", request);
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
     public async Task ProcessRefund_ShouldReturnOk_WhenAdminApproves()
     {
         // Arrange
@@ -97,5 +121,72 @@ public class RefundsControllerTests : IAsyncLifetime
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task RequestRefund_ShouldReturnConflict_WhenStackedPendingRefundsExceedPaymentAmount()
+    {
+        // Arrange
+        var payment = new Payment(9206, 206, 200000m, "VND", PaymentMethod.STRIPE);
+        payment.Complete("txn_9206", "success");
+        payment.AddRefund(150000m, "First pending refund");
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PaymentDbContext>();
+            db.Payments.Add(payment);
+            await db.SaveChangesAsync();
+        }
+
+        _client.DefaultRequestHeaders.Add("Authorization", "Test 206:user");
+        var request = new RequestRefundRequest(100000m, "Second refund exceeds remaining 50k");
+
+        // Act
+        var response = await _client.PostAsJsonAsync($"/api/payments/{payment.Id}/refund", request);
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.Conflict);
+    }
+
+    [Fact]
+    public async Task ProcessRefund_ShouldReturnNotFound_WhenRefundDoesNotExist()
+    {
+        // Arrange
+        _client.DefaultRequestHeaders.Add("Authorization", "Test 203:ADMIN");
+        var request = new ProcessRefundRequest(Approve: true);
+
+        // Act
+        var response = await _client.PutAsJsonAsync("/api/payments/refunds/999999", request);
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task ProcessRefund_ShouldReturnConflict_WhenRefundIsAlreadyProcessed()
+    {
+        // Arrange
+        var payment = new Payment(9207, 207, 100000m, "VND", PaymentMethod.CASH);
+        payment.Complete("CASH_9207", "success");
+        var refund = payment.AddRefund(100000m, "Already handled");
+        refund.Approve();
+        refund.Process();
+        payment.MarkAsRefunded();
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PaymentDbContext>();
+            db.Payments.Add(payment);
+            await db.SaveChangesAsync();
+        }
+
+        _client.DefaultRequestHeaders.Add("Authorization", "Test 203:ADMIN");
+        var request = new ProcessRefundRequest(Approve: true);
+
+        // Act
+        var response = await _client.PutAsJsonAsync($"/api/payments/refunds/{refund.Id}", request);
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.Conflict);
     }
 }

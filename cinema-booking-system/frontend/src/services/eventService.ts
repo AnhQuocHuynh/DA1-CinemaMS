@@ -38,6 +38,23 @@ export const eventService = {
     return response.data.data;
   },
 
+  /** PUT /events/{id} */
+  updateEvent: async (
+    id: number | string,
+    data: {
+      name: string;
+      description?: string;
+      startTime?: string;
+      endTime?: string;
+      venue?: string;
+      imageUrl?: string;
+      active?: boolean;
+    }
+  ): Promise<EventResponse> => {
+    const response = await apiClient.put<{ success: boolean; data: EventResponse }>(`/events/${id}`, data);
+    return response.data.data;
+  },
+
   /** DELETE /events/{id} */
   deleteEvent: async (id: number | string): Promise<void> => {
     await apiClient.delete(`/events/${id}`);

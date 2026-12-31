@@ -1,4 +1,5 @@
 using CinemaBooking.Shared.Hosting.Extensions;
+using CinemaBooking.Shared.Hosting.Security;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 using OpenTelemetry.Metrics;
@@ -7,7 +8,9 @@ using ApiGateway.HealthChecks;
 using ApiGateway.Middleware;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.IdentityModel.Tokens;
 using Serilog;
@@ -96,34 +99,10 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             },
             OnTokenValidated = context =>
             {
-                var logger = context.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("JwtDebug");
-                var allClaims = context.Principal?.Claims.Select(c => $"{c.Type}={c.Value[..Math.Min(c.Value.Length, 80)]}").ToList();
-                logger.LogWarning("[JWT DEBUG] All claims: {Claims}", string.Join(" | ", allClaims ?? new List<string>()));
-                
-                var realmAccess = context.Principal?.FindFirst("realm_access");
-                logger.LogWarning("[JWT DEBUG] realm_access claim found: {Found}, value: {Value}", 
-                    realmAccess != null, realmAccess?.Value?[..Math.Min(realmAccess?.Value?.Length ?? 0, 200)]);
-                
-                if (realmAccess != null)
+                var identity = context.Principal?.Identity as ClaimsIdentity;
+                if (identity != null && context.Principal != null)
                 {
-                    var parsed = JsonDocument.Parse(realmAccess.Value);
-                    if (parsed.RootElement.TryGetProperty("roles", out var roles))
-                    {
-                        var identity = context.Principal?.Identity as ClaimsIdentity;
-                        foreach (var role in roles.EnumerateArray())
-                        {
-                            var roleStr = role.GetString()?.ToUpperInvariant();
-                            logger.LogWarning("[JWT DEBUG] Adding role claim: {Role}", roleStr);
-                            if (!string.IsNullOrEmpty(roleStr))
-                                identity?.AddClaim(new Claim(ClaimTypes.Role, roleStr));
-                        }
-                    }
-                }
-                else
-                {
-                    logger.LogWarning("[JWT DEBUG] No realm_access claim found! Checking for individual role claims...");
-                    var roleClaims = context.Principal?.Claims.Where(c => c.Type.Contains("role", StringComparison.OrdinalIgnoreCase)).ToList();
-                    logger.LogWarning("[JWT DEBUG] Role-related claims: {RoleClaims}", string.Join(" | ", roleClaims?.Select(c => $"{c.Type}={c.Value}") ?? Array.Empty<string>()));
+                    KeycloakRoleMapper.AddCanonicalRoleClaims(identity, context.Principal);
                 }
                 return Task.CompletedTask;
             }
@@ -143,7 +122,9 @@ builder.Services.AddAuthorization(options =>
 var redisConnectionString = builder.Configuration["Redis:ConnectionString"];
 if (!string.IsNullOrEmpty(redisConnectionString))
 {
-    var multiplexer = ConnectionMultiplexer.Connect(redisConnectionString);
+    var redisOptions = ConfigurationOptions.Parse(redisConnectionString);
+    redisOptions.AbortOnConnectFail = false;
+    var multiplexer = ConnectionMultiplexer.Connect(redisOptions);
     builder.Services.AddSingleton<IConnectionMultiplexer>(multiplexer);
     
     builder.Services.AddStackExchangeRedisCache(options =>
@@ -219,6 +200,10 @@ builder.Services.AddRateLimiter(options =>
 });
 
 // Health Checks
+builder.Services.AddHttpClient("HealthProbeClient", client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(3);
+});
 builder.Services.AddHealthChecks()
     .AddRedis(builder.Configuration["Redis:ConnectionString"]!)
     .AddCheck<AggregateHealthCheck>("upstream-services");
@@ -249,5 +234,44 @@ app.UseMiddleware<KeycloakUserIdResolutionMiddleware>();
 
 app.MapReverseProxy();
 app.MapHealthChecks("/health");
+app.MapHealthChecks("/api/health", new HealthCheckOptions
+{
+    ResultStatusCodes =
+    {
+        [HealthStatus.Healthy] = StatusCodes.Status200OK,
+        [HealthStatus.Degraded] = StatusCodes.Status200OK,
+        [HealthStatus.Unhealthy] = StatusCodes.Status503ServiceUnavailable,
+    },
+    ResponseWriter = async (context, report) =>
+    {
+        context.Response.ContentType = "application/json";
+
+        var services = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (report.Entries.TryGetValue("upstream-services", out var upstreamEntry))
+        {
+            foreach (var kvp in upstreamEntry.Data)
+            {
+                services[kvp.Key] = kvp.Value?.ToString() ?? "Unknown";
+            }
+        }
+
+        var checks = report.Entries.ToDictionary(
+            entry => entry.Key,
+            entry => new
+            {
+                status = entry.Value.Status.ToString(),
+                description = entry.Value.Description,
+            });
+
+        var payload = new
+        {
+            status = report.Status.ToString(),
+            services,
+            checks,
+        };
+
+        await context.Response.WriteAsync(JsonSerializer.Serialize(payload));
+    }
+});
 
 app.Run();

@@ -1,6 +1,7 @@
 package com.uit.cinema.catalog.service.Impl;
 
 import com.uit.cinema.catalog.dto.request.EventRequest;
+import com.uit.cinema.catalog.dto.request.EventUpdateRequest;
 import com.uit.cinema.catalog.dto.response.EventResponse;
 import com.uit.cinema.catalog.entity.Event;
 import com.uit.cinema.catalog.mapper.EventMapper;
@@ -19,6 +20,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -110,5 +112,59 @@ class EventServiceImplTest {
         List<EventResponse> result = eventService.getAllEvents();
 
         assertEquals(1, result.size());
+    }
+
+    @Test
+    void updateEvent_UpdatesMetadataAndPreservesActiveWhenNull() {
+        Event existing = new Event();
+        existing.setId(1L);
+        existing.setActive(true);
+        EventUpdateRequest request = new EventUpdateRequest();
+        request.setName("Updated Gala");
+        request.setVenue("Hall A");
+        request.setActive(null);
+
+        when(eventRepository.findById(1L)).thenReturn(Optional.of(existing));
+        when(eventRepository.save(existing)).thenReturn(existing);
+        EventResponse expected = new EventResponse();
+        expected.setId(1L);
+        expected.setName("Updated Gala");
+        when(eventMapper.toResponse(existing)).thenReturn(expected);
+
+        EventResponse result = eventService.updateEvent(1L, request);
+
+        assertEquals("Updated Gala", result.getName());
+        assertTrue(existing.isActive());
+        verify(eventMapper).updateEntity(existing, request);
+        verify(eventShowtimeClient, never()).deleteByEvent(any());
+    }
+
+    @Test
+    void updateEvent_WhenDeactivated_CancelsShowtimes() {
+        Event existing = new Event();
+        existing.setId(2L);
+        existing.setActive(true);
+        EventUpdateRequest request = new EventUpdateRequest();
+        request.setName("Cancelled Gala");
+        request.setActive(false);
+
+        when(eventRepository.findById(2L)).thenReturn(Optional.of(existing));
+        when(eventRepository.save(existing)).thenReturn(existing);
+        when(eventMapper.toResponse(existing)).thenReturn(new EventResponse());
+
+        eventService.updateEvent(2L, request);
+
+        assertFalse(existing.isActive());
+        verify(eventShowtimeClient).deleteByEvent(2L);
+    }
+
+    @Test
+    void updateEvent_WhenNotExists_ThrowsNotFound() {
+        EventUpdateRequest request = new EventUpdateRequest();
+        request.setName("Missing");
+        when(eventRepository.findById(99L)).thenReturn(Optional.empty());
+
+        CustomException ex = assertThrows(CustomException.class, () -> eventService.updateEvent(99L, request));
+        assertEquals("EVENT_NOT_FOUND", ex.getErrorCode());
     }
 }

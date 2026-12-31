@@ -6,6 +6,7 @@ import com.uit.cinema.booking.messaging.PaymentEventOutcome;
 import com.uit.cinema.booking.outbox.BookingOutboxEventWriter;
 import com.uit.cinema.booking.repository.OrderRepository;
 import com.uit.cinema.booking.repository.TicketRepository;
+import com.uit.cinema.booking.repository.VoucherRepository;
 import com.uit.cinema.booking.service.PaymentService;
 import com.uit.cinema.booking.service.TicketGenerationService;
 import com.uit.cinema.core.exception.CustomException;
@@ -28,6 +29,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -37,10 +39,20 @@ import java.util.stream.Collectors;
 public class PaymentServiceImpl implements PaymentService {
 
     private static final String SEAT_ALREADY_TAKEN_CODE = "SEAT_ALREADY_TAKEN";
+    private static final String SHOWTIME_ENDED_CODE = "SHOWTIME_ENDED";
+    private static final String SHOWTIME_CANCELLED_CODE = "SHOWTIME_CANCELLED";
+    private static final Set<String> COMPENSATABLE_CONFIRM_ERROR_CODES = Set.of(
+        SEAT_ALREADY_TAKEN_CODE,
+        SHOWTIME_ENDED_CODE,
+        SHOWTIME_CANCELLED_CODE
+    );
     private static final String SEATS_UNAVAILABLE_REASON = "SEATS_UNAVAILABLE_AFTER_PAYMENT";
+    private static final String SHOWTIME_ENDED_REASON = "SHOWTIME_ENDED_AFTER_PAYMENT";
+    private static final String SHOWTIME_CANCELLED_REASON = "SHOWTIME_CANCELLED_AFTER_PAYMENT";
 
     private final OrderRepository orderRepository;
     private final TicketRepository ticketRepository;
+    private final VoucherRepository voucherRepository;
     private final TicketGenerationService ticketGenerationService;
     private final SeatReservationService seatReservationService;
     private final BookingOutboxEventWriter bookingOutboxEventWriter;
@@ -171,25 +183,38 @@ public class PaymentServiceImpl implements PaymentService {
         try {
             processPayment(orderId, paymentMethod, transactionId);
         } catch (CustomException ex) {
-            if (!SEAT_ALREADY_TAKEN_CODE.equals(ex.getErrorCode())) {
+            if (!COMPENSATABLE_CONFIRM_ERROR_CODES.contains(ex.getErrorCode())) {
                 throw ex;
             }
-            compensateSeatsUnavailableAfterPayment(order);
+            compensateSeatsUnavailableAfterPayment(order, resolveCompensationReason(ex.getErrorCode()));
         }
         return PaymentEventOutcome.APPLIED;
     }
 
     /**
      * Saga compensation: the customer has been charged but the seats can no longer be confirmed
-     * (taken by someone else after the hold expired). Instead of dead-lettering the event or making
-     * a synchronous HTTP call inside the consumer transaction, cancel the order and emit order.cancelled
-     * via the transactional outbox so payment-service asynchronously refunds the charge through its Saga.
+     * (taken by someone else after the hold expired, or the showtime ended/cancelled before completion).
+     * Instead of dead-lettering the event or making a synchronous HTTP call inside the consumer transaction,
+     * cancel the order and emit order.cancelled via the transactional outbox so payment-service
+     * asynchronously refunds the charge through its Saga.
      */
-    private void compensateSeatsUnavailableAfterPayment(Order order) {
-        log.warn("Seats of order {} are unavailable after payment; cancelling order and emitting order.cancelled for async refund", order.getId());
+    private void compensateSeatsUnavailableAfterPayment(Order order, String reason) {
+        log.warn("Seats of order {} cannot be confirmed after payment ({}); cancelling order and emitting order.cancelled for async refund",
+            order.getId(), reason);
         order.setStatus(Order.OrderStatus.CANCELLED);
         orderRepository.save(order);
-        bookingOutboxEventWriter.orderCancelled(order.getId(), order.getUserId(), SEATS_UNAVAILABLE_REASON);
+        VoucherUsageSupport.restoreVoucherUsage(voucherRepository, order);
+        bookingOutboxEventWriter.orderCancelled(order.getId(), order.getUserId(), reason);
+    }
+
+    private String resolveCompensationReason(String errorCode) {
+        if (SHOWTIME_ENDED_CODE.equals(errorCode)) {
+            return SHOWTIME_ENDED_REASON;
+        }
+        if (SHOWTIME_CANCELLED_CODE.equals(errorCode)) {
+            return SHOWTIME_CANCELLED_REASON;
+        }
+        return SEATS_UNAVAILABLE_REASON;
     }
 
     @Override
@@ -214,6 +239,7 @@ public class PaymentServiceImpl implements PaymentService {
         );
         order.setStatus(Order.OrderStatus.CANCELLED);
         orderRepository.save(order);
+        VoucherUsageSupport.restoreVoucherUsage(voucherRepository, order);
         bookingOutboxEventWriter.orderCancelled(order.getId(), order.getUserId(), reason);
         log.info("Order {} cancelled after payment.failed. Reason: {}", orderId, reason);
         return PaymentEventOutcome.APPLIED;
@@ -290,6 +316,7 @@ public class PaymentServiceImpl implements PaymentService {
         );
         order.setStatus(Order.OrderStatus.CANCELLED);
         orderRepository.save(order);
+        VoucherUsageSupport.restoreVoucherUsage(voucherRepository, order);
         bookingOutboxEventWriter.orderCancelled(order.getId(), order.getUserId(), reason);
         log.info("Order {} cancelled after order.expired. Reason: {}", orderId, reason);
         return PaymentEventOutcome.APPLIED;

@@ -27,5 +27,6 @@ public class ShowtimeSeatResponse {
     private Boolean isPathway;
     private BigDecimal price;
     private String status;
+    private Long heldByUserId;
     private Long holdTtlSeconds;
 }

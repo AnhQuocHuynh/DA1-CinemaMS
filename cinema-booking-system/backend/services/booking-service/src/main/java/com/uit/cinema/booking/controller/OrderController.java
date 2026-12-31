@@ -6,7 +6,10 @@ import com.uit.cinema.booking.security.AuthenticatedUserIdResolver;
 import com.uit.cinema.booking.security.BookingAuthorizationService;
 import com.uit.cinema.booking.service.OrderService;
 import com.uit.cinema.booking.service.PaymentService;
-import lombok.RequiredArgsConstructor;
+import com.uit.cinema.core.exception.CustomException;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -15,7 +18,6 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/orders")
-@RequiredArgsConstructor
 public class OrderController {
 
     private final OrderService orderService;
@@ -23,6 +25,34 @@ public class OrderController {
     private final OrderResponseMapper orderResponseMapper;
     private final AuthenticatedUserIdResolver userIdResolver;
     private final BookingAuthorizationService authorizationService;
+    private final boolean directHttpPayEnabled;
+
+    public OrderController(
+        OrderService orderService,
+        PaymentService paymentService,
+        OrderResponseMapper orderResponseMapper,
+        AuthenticatedUserIdResolver userIdResolver,
+        BookingAuthorizationService authorizationService
+    ) {
+        this(orderService, paymentService, orderResponseMapper, userIdResolver, authorizationService, false);
+    }
+
+    @Autowired
+    public OrderController(
+        OrderService orderService,
+        PaymentService paymentService,
+        OrderResponseMapper orderResponseMapper,
+        AuthenticatedUserIdResolver userIdResolver,
+        BookingAuthorizationService authorizationService,
+        @Value("${booking.direct-http-pay.enabled:false}") boolean directHttpPayEnabled
+    ) {
+        this.orderService = orderService;
+        this.paymentService = paymentService;
+        this.orderResponseMapper = orderResponseMapper;
+        this.userIdResolver = userIdResolver;
+        this.authorizationService = authorizationService;
+        this.directHttpPayEnabled = directHttpPayEnabled;
+    }
 
     @PostMapping
     public ResponseEntity<OrderResponse> createOrder(@RequestBody Map<String, Object> request) {
@@ -52,6 +82,13 @@ public class OrderController {
 
     @PostMapping("/{id}/pay")
     public ResponseEntity<OrderResponse> payOrder(@PathVariable Long id, @RequestBody Map<String, String> request) {
+        if (!directHttpPayEnabled && !userIdResolver.hasAnyRole("ADMIN")) {
+            throw new CustomException(
+                "Direct HTTP order payment is disabled; complete payment through payment-service",
+                HttpStatus.FORBIDDEN,
+                "DIRECT_HTTP_PAY_DISABLED"
+            );
+        }
         authorizationService.requireOrderAccess(id);
         return ResponseEntity.ok(
             orderResponseMapper.toResponse(paymentService.processPayment(id, request.get("paymentMethod"), request.get("transactionId")))

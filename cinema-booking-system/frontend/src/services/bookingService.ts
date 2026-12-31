@@ -1,4 +1,6 @@
 import apiClient from '../lib/apiClient';
+import keycloak from '../lib/keycloak';
+import { useAuthStore } from '../store/authStore';
 import {
   BackendOrder,
   BackendVoucher,
@@ -43,6 +45,25 @@ export const bookingService = {
    */
   releaseHeldSeats: async (showtimeId: string | number, seatIds: number[]): Promise<void> => {
     await apiClient.delete(`/showtimes/${showtimeId}/hold`, { data: { seatIds } });
+  },
+
+  /**
+   * Best-effort DELETE /showtimes/{showtimeId}/hold using fetch keepalive
+   * for pagehide/tab-close transitions where Axios requests would be aborted.
+   */
+  releaseHeldSeatsKeepalive: (showtimeId: string | number, seatIds: number[]): void => {
+    if (!showtimeId || seatIds.length === 0) return;
+    const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
+    const token = keycloak.token || useAuthStore.getState().token;
+    void fetch(`${apiBaseUrl}/showtimes/${showtimeId}/hold`, {
+      method: 'DELETE',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ seatIds }),
+      keepalive: true,
+    }).catch(() => {});
   },
 
   // ── Voucher ───────────────────────────────────────────────────────────────

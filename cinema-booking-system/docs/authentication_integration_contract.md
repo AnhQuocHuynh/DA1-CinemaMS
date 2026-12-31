@@ -72,26 +72,18 @@ and session handling.
 The canonical application roles are:
 
 - `ADMIN`
-- `MANAGER`
 - `STAFF`
 - `CUSTOMER`
 
-`USER` is not a canonical application role. The legacy backend stores
-`ROLE_CUSTOMER`, `ROLE_STAFF`, and `ROLE_ADMIN`, while Spring `hasRole(...)`
-automatically expects the `ROLE_` authority prefix. Role mapping must therefore
-produce:
+`USER` and `MANAGER` are not canonical application roles (`MANAGER` was retired in favor of cinema-scoped `STAFF` per `cinema_assignment_and_manager_role_plan.md`). The legacy backend stores `ROLE_CUSTOMER`, `ROLE_STAFF`, and `ROLE_ADMIN`, while Spring `hasRole(...)` automatically expects the `ROLE_` authority prefix. Role mapping must therefore produce:
 
 | Keycloak realm role | Spring authority | ASP.NET role |
 |---|---|---|
 | `ADMIN` | `ROLE_ADMIN` | `ADMIN` |
-| `MANAGER` | `ROLE_MANAGER` | `MANAGER` |
 | `STAFF` | `ROLE_STAFF` | `STAFF` |
 | `CUSTOMER` | `ROLE_CUSTOMER` | `CUSTOMER` |
 
-`MANAGER` is a realm role, not a per-cinema role. The cinemas a manager or staff
-member may act on are rows in Identity `cinema_assignments`. `ADMIN` is global
-and does not need an assignment row. A manager approves room rentals and assigns
-staff only for those cinemas.
+Cinema branch scoping uses the `cinema_id` user attribute/claim (forwarded by API Gateway as `X-Cinema-Id` after stripping client-supplied headers). `ADMIN` is global and does not need a `cinema_id`. `STAFF` may check in tickets and approve/reject room rentals only for their assigned cinema.
 
 Keycloak system roles such as `offline_access` and account-management roles
 must not become application authorities.
