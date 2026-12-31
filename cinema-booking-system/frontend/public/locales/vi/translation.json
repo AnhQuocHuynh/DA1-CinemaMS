@@ -1186,7 +1186,18 @@
     "savePresetTitle": "Lưu tham số xếp lịch hiện tại vào trình duyệt làm mặc định",
     "staggerOffsetTitle": "Độ lệch thời gian giữa các phòng để giảm ùn tắc sảnh",
     "upcoming": "Sắp chiếu",
-    "upcomingWithDate": "Sắp chiếu ({{date}})"
+    "upcomingWithDate": "Sắp chiếu ({{date}})",
+    "weekendProfile": "Hồ sơ cao điểm cuối tuần (T6–CN)",
+    "weekendProfileHint": "Mở rộng giờ chiếu và tăng trọng số phim Hot/P3 từ T6–CN; xoay vòng phim đều hơn từ T2–T5.",
+    "weekendOpen": "Mở cửa CT",
+    "weekendClose": "Đóng cửa CT",
+    "weekendGoldenStart": "Giờ vàng BĐ CT",
+    "weekendGoldenEnd": "Giờ vàng KT CT",
+    "weekendPeakBadge": "Cuối tuần · Cao điểm",
+    "weekdayBalancedBadge": "Ngày thường · Cân bằng",
+    "peakTag": "ĐỈNH",
+    "weeklyCoverage": "Độ phủ phim theo khoảng ngày ({{days}} ngày)",
+    "coverageCount": "{{count}}×"
   },
   "adminDashboard": {
     "console": "Bảng điều khiển quản trị",

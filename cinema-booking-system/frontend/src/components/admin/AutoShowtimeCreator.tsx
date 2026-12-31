@@ -36,9 +36,16 @@ import { showtimeService } from '../../services/showtimeService';
 import { adminService } from '../../services/adminService';
 import { rentalService } from '../../services/rentalService';
 import { useAutoShowtime } from '../../hooks/useAutoShowtime';
-import { useScheduleStorage } from '../../hooks/useScheduleStorage';
+import { DEFAULT_WEEKEND_PROFILE, useScheduleStorage } from '../../hooks/useScheduleStorage';
 import dayjs from 'dayjs';
-import { COLOUR_CLASSES, getOperatingRange, toHHMM, toMinutes } from '../../utils/scheduleUtils';
+import {
+  COLOUR_CLASSES,
+  getOperatingRange,
+  isWeekendDate,
+  resolveEffectiveConstraints,
+  toHHMM,
+  toMinutes,
+} from '../../utils/scheduleUtils';
 import { rentalBusySlotToBlock } from '../../utils/rentalUtils';
 import { CachedMoviePriority, ScheduledMovie, ShowtimeBlock } from '../../types/schedule';
 import { ShowtimeResponse } from '../../types/showtime';
@@ -488,19 +495,27 @@ export const AutoShowtimeCreator: React.FC<AutoShowtimeCreatorProps> = ({ onClos
     fetchRoomRentals(selectedRoomId, startDate, refEndDate);
   }, [selectedRoomId, dateMode, startDate, endDate, fetchRoomRentals]);
 
+  // Effective constraints for the currently viewed date (weekday vs weekend)
+  const activeConstraints = useMemo(
+    () => resolveEffectiveConstraints(constraints, selectedDate),
+    [constraints, selectedDate]
+  );
+  const weekendEnabled = constraints.weekendProfile?.enabled ?? true;
+  const isActiveWeekend = Boolean(weekendEnabled && isWeekendDate(selectedDate));
+
   // Map existing blocks grouped by date
   const existingByDate = useMemo(() => {
     const map: Record<string, ShowtimeBlock[]> = {};
     if (!selectedRoomId || (rawRoomShowtimes.length === 0 && rawRoomRentals.length === 0)) return map;
 
-    const { close } = getOperatingRange(constraints.openTime, constraints.closeTime);
-
     for (const d of dateList) {
-      const openISO = `${d}T${constraints.openTime}:00`;
+      const dayConstraints = resolveEffectiveConstraints(constraints, d);
+      const { close } = getOperatingRange(dayConstraints.openTime, dayConstraints.closeTime);
+      const openISO = `${d}T${dayConstraints.openTime}:00`;
       const closeDate = close > 1440
         ? dayjs(d).add(1, 'day').format('YYYY-MM-DD')
         : d;
-      const closeISO = `${closeDate}T${constraints.closeTime}:00`;
+      const closeISO = `${closeDate}T${dayConstraints.closeTime}:00`;
 
       const showtimeBlocks = rawRoomShowtimes
         .filter((st) => st.status !== 'CANCELLED' && st.startTime < closeISO && st.endTime > openISO)
@@ -513,13 +528,13 @@ export const AutoShowtimeCreator: React.FC<AutoShowtimeCreatorProps> = ({ onClos
       map[d] = [...showtimeBlocks, ...rentalBlocks].sort((a, b) => a.offsetMinutes - b.offsetMinutes);
     }
     return map;
-  }, [selectedRoomId, rawRoomShowtimes, rawRoomRentals, dateList, constraints.openTime, constraints.closeTime, movieMap]);
+  }, [selectedRoomId, rawRoomShowtimes, rawRoomRentals, dateList, constraints, movieMap]);
 
   const existingBlocks = existingByDate[selectedDate] || [];
 
   // ── Derived values ────────────────────────────────────────────────────────
   const { open: openMin, close: closeMin, totalMinutes: totalOperatingMinutes } =
-    getOperatingRange(constraints.openTime, constraints.closeTime);
+    getOperatingRange(activeConstraints.openTime, activeConstraints.closeTime);
   const allBlocks: ShowtimeBlock[] = [...existingBlocks, ...blocks];
   const hasConflicts = blocks.some((b) => b.isConflict);
   const utilizationMinutes = blocks.reduce((acc, b) => acc + b.totalMinutes, 0);
@@ -529,6 +544,21 @@ export const AutoShowtimeCreator: React.FC<AutoShowtimeCreatorProps> = ({ onClos
   const totalScreeningsAllDays = useMemo(() => {
     return dateList.reduce((acc, d) => acc + (dailyBlocks[d]?.length || 0), 0);
   }, [dateList, dailyBlocks]);
+
+  const movieCoverageAllDays = useMemo(() => {
+    const counts: Record<number, number> = {};
+    for (const d of dateList) {
+      for (const b of dailyBlocks[d] || []) {
+        if (b.movieId !== undefined) {
+          counts[b.movieId] = (counts[b.movieId] || 0) + 1;
+        }
+      }
+    }
+    return selectedMovies.map((m) => ({
+      movie: m,
+      count: counts[m.id] || 0,
+    }));
+  }, [dateList, dailyBlocks, selectedMovies]);
 
   const daysWithBlocksCount = useMemo(() => {
     return dateList.filter((d) => (dailyBlocks[d]?.length || 0) > 0).length;
@@ -541,8 +571,8 @@ export const AutoShowtimeCreator: React.FC<AutoShowtimeCreatorProps> = ({ onClos
   const activeBlock = activeDragId ? allBlocks.find((b) => b.id === activeDragId) : null;
 
   // Golden hours visual band coordinates
-  let goldenStart = constraints.goldenHoursStart ? toMinutes(constraints.goldenHoursStart) : null;
-  let goldenEnd = constraints.goldenHoursEnd ? toMinutes(constraints.goldenHoursEnd) : null;
+  let goldenStart = activeConstraints.goldenHoursStart ? toMinutes(activeConstraints.goldenHoursStart) : null;
+  let goldenEnd = activeConstraints.goldenHoursEnd ? toMinutes(activeConstraints.goldenHoursEnd) : null;
   if (goldenStart !== null && goldenEnd !== null) {
     if (goldenEnd <= goldenStart) goldenEnd += 1440;
     if (goldenStart < openMin && closeMin > 1440 && goldenStart + 1440 < closeMin) {
@@ -591,7 +621,7 @@ export const AutoShowtimeCreator: React.FC<AutoShowtimeCreatorProps> = ({ onClos
     const clamped = Math.max(0, Math.min(snapped, totalOperatingMinutes - dragged.totalMinutes));
     const newStart = toHHMM(openMin + clamped);
 
-    moveBlock(blockId, newStart, constraints, existingBlocks, clamped);
+    moveBlock(blockId, newStart, constraints, existingBlocks, clamped, selectedDate);
   };
 
   const handleDragCancel = () => {
@@ -1029,6 +1059,118 @@ export const AutoShowtimeCreator: React.FC<AutoShowtimeCreatorProps> = ({ onClos
                 </div>
               </div>
 
+              {/* Weekend Peak Profile (Fri–Sun) */}
+              <div className="mb-3 rounded-lg border border-amber-500/20 bg-amber-500/5 p-2.5">
+                <label className="flex items-center justify-between gap-2 cursor-pointer select-none">
+                  <span className="text-[11px] font-bold text-amber-700 dark:text-amber-300">
+                    {t('autoShowtime.weekendProfile', 'Weekend Peak Profile (Fri–Sun)')}
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={constraints.weekendProfile?.enabled ?? DEFAULT_WEEKEND_PROFILE.enabled}
+                    onChange={(e) =>
+                      setConstraints((c) => ({
+                        ...c,
+                        weekendProfile: {
+                          ...(c.weekendProfile ?? DEFAULT_WEEKEND_PROFILE),
+                          enabled: e.target.checked,
+                        },
+                      }))
+                    }
+                    className="h-3.5 w-3.5 accent-amber-500 rounded"
+                  />
+                </label>
+
+                {(constraints.weekendProfile?.enabled ?? DEFAULT_WEEKEND_PROFILE.enabled) && (
+                  <>
+                    <p className="text-[10px] text-on-surface-variant mt-1 mb-2 leading-snug">
+                      {t(
+                        'autoShowtime.weekendProfileHint',
+                        'Extends hours and boosts Hot/P3 weight on Fri–Sun; rotates catalog more evenly Mon–Thu.'
+                      )}
+                    </p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-[10px] font-semibold text-on-surface-variant mb-0.5">
+                          {t('autoShowtime.weekendOpen', 'Wknd Open')}
+                        </label>
+                        <input
+                          type="time"
+                          value={constraints.weekendProfile?.openTime || DEFAULT_WEEKEND_PROFILE.openTime}
+                          onChange={(e) =>
+                            setConstraints((c) => ({
+                              ...c,
+                              weekendProfile: {
+                                ...(c.weekendProfile ?? DEFAULT_WEEKEND_PROFILE),
+                                openTime: e.target.value,
+                              },
+                            }))
+                          }
+                          className="w-full bg-surface-container-low text-on-surface border border-outline-variant rounded-lg px-2 py-1 text-xs focus:outline-none focus:border-primary"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-semibold text-on-surface-variant mb-0.5">
+                          {t('autoShowtime.weekendClose', 'Wknd Close')}
+                        </label>
+                        <input
+                          type="time"
+                          value={constraints.weekendProfile?.closeTime || DEFAULT_WEEKEND_PROFILE.closeTime}
+                          onChange={(e) =>
+                            setConstraints((c) => ({
+                              ...c,
+                              weekendProfile: {
+                                ...(c.weekendProfile ?? DEFAULT_WEEKEND_PROFILE),
+                                closeTime: e.target.value,
+                              },
+                            }))
+                          }
+                          className="w-full bg-surface-container-low text-on-surface border border-outline-variant rounded-lg px-2 py-1 text-xs focus:outline-none focus:border-primary"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-semibold text-amber-600 dark:text-amber-400 mb-0.5">
+                          {t('autoShowtime.weekendGoldenStart', 'Wknd Golden Start')}
+                        </label>
+                        <input
+                          type="time"
+                          value={constraints.weekendProfile?.goldenHoursStart || DEFAULT_WEEKEND_PROFILE.goldenHoursStart}
+                          onChange={(e) =>
+                            setConstraints((c) => ({
+                              ...c,
+                              weekendProfile: {
+                                ...(c.weekendProfile ?? DEFAULT_WEEKEND_PROFILE),
+                                goldenHoursStart: e.target.value,
+                              },
+                            }))
+                          }
+                          className="w-full bg-surface-container-low text-on-surface border border-outline-variant rounded-lg px-2 py-1 text-xs focus:outline-none focus:border-primary"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-semibold text-amber-600 dark:text-amber-400 mb-0.5">
+                          {t('autoShowtime.weekendGoldenEnd', 'Wknd Golden End')}
+                        </label>
+                        <input
+                          type="time"
+                          value={constraints.weekendProfile?.goldenHoursEnd || DEFAULT_WEEKEND_PROFILE.goldenHoursEnd}
+                          onChange={(e) =>
+                            setConstraints((c) => ({
+                              ...c,
+                              weekendProfile: {
+                                ...(c.weekendProfile ?? DEFAULT_WEEKEND_PROFILE),
+                                goldenHoursEnd: e.target.value,
+                              },
+                            }))
+                          }
+                          className="w-full bg-surface-container-low text-on-surface border border-outline-variant rounded-lg px-2 py-1 text-xs focus:outline-none focus:border-primary"
+                        />
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
+
               {/* Local Storage Presets Buttons */}
               <div className="flex items-center gap-2 pt-1">
                 <button
@@ -1177,6 +1319,7 @@ export const AutoShowtimeCreator: React.FC<AutoShowtimeCreatorProps> = ({ onClos
                     const dateFormatted = dayObj.format('MMM D'); // Oct 11
                     const count = dailyBlocks[d]?.length || 0;
                     const hasConflict = (dailyBlocks[d] || []).some((b) => b.isConflict);
+                    const isPeakDay = Boolean(weekendEnabled && isWeekendDate(d));
 
                     return (
                       <button
@@ -1186,11 +1329,25 @@ export const AutoShowtimeCreator: React.FC<AutoShowtimeCreatorProps> = ({ onClos
                         className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex-shrink-0 border ${
                           isSelected
                             ? 'bg-primary text-white border-primary shadow-md shadow-primary/25 scale-[1.02]'
-                            : 'bg-surface-container-low text-on-surface-variant hover:bg-surface-container hover:text-on-surface border-outline-variant/40'
+                            : isPeakDay
+                              ? 'bg-amber-500/10 text-amber-800 dark:text-amber-200 hover:bg-amber-500/15 border-amber-500/30'
+                              : 'bg-surface-container-low text-on-surface-variant hover:bg-surface-container hover:text-on-surface border-outline-variant/40'
                         }`}
                       >
                         <span className="uppercase text-[10px] tracking-wider opacity-80">{dayName}</span>
                         <span className="font-mono">{dateFormatted}</span>
+                        {isPeakDay && (
+                          <span
+                            className={`text-[8px] font-black uppercase px-1 py-0.5 rounded tracking-wide ${
+                              isSelected
+                                ? 'bg-amber-300/25 text-amber-100'
+                                : 'bg-amber-500/20 text-amber-700 dark:text-amber-300'
+                            }`}
+                            title={t('autoShowtime.weekendPeakBadge', 'Weekend · Peak')}
+                          >
+                            {t('autoShowtime.peakTag', 'PEAK')}
+                          </span>
+                        )}
                         {hasConflict ? (
                           <span className="w-2 h-2 rounded-full bg-red-400 animate-ping" title={t('autoShowtime.conflictDateTitle', 'Conflict on this date')} />
                         ) : count > 0 ? (
@@ -1211,9 +1368,22 @@ export const AutoShowtimeCreator: React.FC<AutoShowtimeCreatorProps> = ({ onClos
               )}
 
               <div className="flex items-center justify-between mb-4">
-                <h3 className="text-sm font-bold text-on-surface-variant flex items-center gap-2">
+                <h3 className="text-sm font-bold text-on-surface-variant flex items-center gap-2 flex-wrap">
                   <Clock size={14} />
-                  {t('autoShowtime.timeline', 'Timeline')} — {selectedDate} ({dayjs(selectedDate).format('dddd')})
+                  <span>{t('autoShowtime.timeline', 'Timeline')} — {selectedDate} ({dayjs(selectedDate).format('dddd')})</span>
+                  {weekendEnabled && (
+                    <span
+                      className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${
+                        isActiveWeekend
+                          ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30'
+                          : 'bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/30'
+                      }`}
+                    >
+                      {isActiveWeekend
+                        ? t('autoShowtime.weekendPeakBadge', 'Weekend · Peak')
+                        : t('autoShowtime.weekdayBalancedBadge', 'Weekday · Balanced')}
+                    </span>
+                  )}
                   {isLoadingExisting && <Loader2 size={12} className="animate-spin text-on-surface-variant" />}
                 </h3>
                 <div className="flex items-center gap-3 text-xs text-on-surface-variant">
@@ -1245,7 +1415,7 @@ export const AutoShowtimeCreator: React.FC<AutoShowtimeCreatorProps> = ({ onClos
                       style={{ left: `${goldenLeftPct}%`, width: `${goldenWidthPct}%` }}
                     >
                       <span className="absolute top-1 left-2 text-[9px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">
-                        ⭐ {t('autoShowtime.goldenHours', 'Golden Hours')} ({constraints.goldenHoursStart}–{constraints.goldenHoursEnd})
+                        ⭐ {t('autoShowtime.goldenHours', 'Golden Hours')} ({activeConstraints.goldenHoursStart}–{activeConstraints.goldenHoursEnd})
                       </span>
                     </div>
                   )}
@@ -1294,6 +1464,39 @@ export const AutoShowtimeCreator: React.FC<AutoShowtimeCreatorProps> = ({ onClos
                   </span>
                 ))}
               </div>
+
+              {/* Multi-day movie coverage summary */}
+              {dateMode === 'range' && totalScreeningsAllDays > 0 && movieCoverageAllDays.length > 0 && (
+                <div className="mt-5">
+                  <h3 className="text-xs font-bold uppercase tracking-widest text-on-surface-variant mb-2">
+                    {t('autoShowtime.weeklyCoverage', 'Range Movie Coverage ({{days}} days)', { days: dateList.length })}
+                  </h3>
+                  <div className="flex flex-wrap gap-2">
+                    {movieCoverageAllDays.map(({ movie, count }) => (
+                      <div
+                        key={movie.id}
+                        className={`flex items-center gap-2 px-2.5 py-1 rounded-full border text-xs font-semibold ${
+                          count === 0
+                            ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30'
+                            : 'bg-surface-container-low text-on-surface border-outline-variant'
+                        }`}
+                      >
+                        <span className={`w-2 h-2 rounded-full flex-shrink-0 ${movie.colorClass}`} />
+                        <span className="truncate max-w-[160px]">{movie.title}</span>
+                        <span
+                          className={`text-[10px] font-black px-1.5 py-0.2 rounded-full ${
+                            count === 0
+                              ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300'
+                              : 'bg-primary/10 text-primary'
+                          }`}
+                        >
+                          {t('autoShowtime.coverageCount', '{{count}}×', { count })}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* Generated blocks table */}
               {blocks.length > 0 && (

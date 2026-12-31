@@ -1186,7 +1186,18 @@
     "savePresetTitle": "Save current scheduling parameters to browser storage as default preset",
     "staggerOffsetTitle": "Stagger offset per room index to spread lobby rush",
     "upcoming": "Upcoming",
-    "upcomingWithDate": "Upcoming ({{date}})"
+    "upcomingWithDate": "Upcoming ({{date}})",
+    "weekendProfile": "Weekend Peak Profile (Fri–Sun)",
+    "weekendProfileHint": "Extends hours and boosts Hot/P3 weight on Fri–Sun; rotates catalog more evenly Mon–Thu.",
+    "weekendOpen": "Wknd Open",
+    "weekendClose": "Wknd Close",
+    "weekendGoldenStart": "Wknd Golden Start",
+    "weekendGoldenEnd": "Wknd Golden End",
+    "weekendPeakBadge": "Weekend · Peak",
+    "weekdayBalancedBadge": "Weekday · Balanced",
+    "peakTag": "PEAK",
+    "weeklyCoverage": "Range Movie Coverage ({{days}} days)",
+    "coverageCount": "{{count}}×"
   },
   "adminDashboard": {
     "console": "Admin Console",

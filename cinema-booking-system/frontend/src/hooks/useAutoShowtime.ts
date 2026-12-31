@@ -10,7 +10,9 @@ import i18n from 'i18next';
 import {
   detectConflicts,
   getOperatingRange,
+  resolveEffectiveConstraints,
   runAutoFill,
+  runAutoFillMultiDay,
   toHHMM,
   toISO,
   toMinutes,
@@ -93,7 +95,7 @@ export function useAutoShowtime(currentDate?: string): UseAutoShowtimeReturn {
   // Active day's blocks
   const blocks = dailyBlocks[activeDate] || [];
 
-  /** Run the greedy packing algorithm for a single day. */
+  /** Run the scheduling algorithm for a single day. */
   const autoFill = useCallback(
     (
       movies: ScheduledMovie[],
@@ -103,8 +105,9 @@ export function useAutoShowtime(currentDate?: string): UseAutoShowtimeReturn {
       targetDate?: string,
     ) => {
       const dateKey = targetDate || activeDate;
-      const { open }     = getOperatingRange(constraints.openTime, constraints.closeTime);
-      const filled       = runAutoFill(movies, constraints, locked, roomIndex);
+      const effective = resolveEffectiveConstraints(constraints, dateKey);
+      const { open } = getOperatingRange(effective.openTime, effective.closeTime);
+      const filled = runAutoFill(movies, constraints, locked, roomIndex, { date: dateKey });
       const withConflicts = detectConflicts([...locked, ...filled], open);
       const nonLocked = withConflicts.filter((b) => !b.isLocked);
 
@@ -118,21 +121,14 @@ export function useAutoShowtime(currentDate?: string): UseAutoShowtimeReturn {
     [activeDate],
   );
 
-  /** Batch run the scheduling algorithm for multiple dates. */
+  /** Batch run the coordinated multi-day scheduling algorithm with cross-day fairness. */
   const autoFillDays = useCallback(
     (
       dayConfigs: { date: string; movies: ScheduledMovie[]; locked: ShowtimeBlock[] }[],
       constraints: ScheduleConstraints,
       roomIndex = 0,
     ) => {
-      const { open } = getOperatingRange(constraints.openTime, constraints.closeTime);
-      const updatedMap: Record<string, ShowtimeBlock[]> = {};
-
-      for (const config of dayConfigs) {
-        const filled = runAutoFill(config.movies, constraints, config.locked, roomIndex);
-        const withConflicts = detectConflicts([...config.locked, ...filled], open);
-        updatedMap[config.date] = withConflicts.filter((b) => !b.isLocked);
-      }
+      const updatedMap = runAutoFillMultiDay(dayConfigs, constraints, roomIndex);
 
       setDailyBlocks((prev) => ({
         ...prev,
@@ -175,7 +171,8 @@ export function useAutoShowtime(currentDate?: string): UseAutoShowtimeReturn {
       targetDate?: string,
     ) => {
       const dateKey = targetDate || activeDate;
-      const { open } = getOperatingRange(constraints.openTime, constraints.closeTime);
+      const effective = resolveEffectiveConstraints(constraints, dateKey);
+      const { open } = getOperatingRange(effective.openTime, effective.closeTime);
 
       setDailyBlocks((prev) => {
         const currentList = prev[dateKey] || [];
@@ -240,7 +237,8 @@ export function useAutoShowtime(currentDate?: string): UseAutoShowtimeReturn {
         return false;
       }
 
-      const { open } = getOperatingRange(_constraints.openTime, _constraints.closeTime);
+      const effective = resolveEffectiveConstraints(_constraints, date);
+      const { open } = getOperatingRange(effective.openTime, effective.closeTime);
       const payloads: CreateShowtimePayload[] = targetBlocks.map((b) => {
         const startLinearMin = open + b.offsetMinutes;
         const endLinearMin = startLinearMin + b.totalMinutes;
@@ -318,7 +316,6 @@ export function useAutoShowtime(currentDate?: string): UseAutoShowtimeReturn {
       setPublishError(null);
       setPublishSuccess(false);
 
-      const { open } = getOperatingRange(_constraints.openTime, _constraints.closeTime);
       let totalPublished = 0;
       let totalFailed = 0;
       const errors: string[] = [];
@@ -329,6 +326,8 @@ export function useAutoShowtime(currentDate?: string): UseAutoShowtimeReturn {
         for (let i = 0; i < activeDatesWithBlocks.length; i++) {
           const date = activeDatesWithBlocks[i];
           const dayBlocks = dailyBlocks[date] || [];
+          const effective = resolveEffectiveConstraints(_constraints, date);
+          const { open } = getOperatingRange(effective.openTime, effective.closeTime);
 
           if (dayBlocks.some((b) => b.isConflict)) {
             errors.push(i18n.t('autoShowtime.conflictsSkipped', { date, defaultValue: 'Conflicts on {{date}}. Skipped.' }));

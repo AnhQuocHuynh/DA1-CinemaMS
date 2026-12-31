@@ -1,5 +1,15 @@
 // ── Auto Showtime Creator – shared types ──────────────────────────────────────
 
+export type DayType = 'weekday' | 'weekend';
+
+export interface WeekendScheduleOverrides {
+  enabled: boolean;
+  openTime: string;          // e.g. "08:00"
+  closeTime: string;         // e.g. "00:30"
+  goldenHoursStart: string;  // e.g. "17:00"
+  goldenHoursEnd: string;    // e.g. "22:00"
+}
+
 export interface ScheduleConstraints {
   openTime: string;      // "HH:mm"
   closeTime: string;     // "HH:mm"
@@ -9,6 +19,25 @@ export interface ScheduleConstraints {
   goldenHoursEnd?: string;        // "HH:mm", e.g. "21:30"
   maxPreShiftMinutes?: number;    // e.g. 45-60
   staggerOffsetMinutes?: number;  // e.g. 15
+  weekendProfile?: WeekendScheduleOverrides;
+}
+
+export interface ScheduleCarryState {
+  screeningCounts: Record<number, number>;
+  smoothWeights: Record<number, number>;
+  dayIndex: number;
+}
+
+export interface AutoFillOptions {
+  date?: string;
+  dayType?: DayType;
+  carryState?: ScheduleCarryState;
+}
+
+export interface MultiDayConfig {
+  date: string;
+  movies: ScheduledMovie[];
+  locked: ShowtimeBlock[];
 }
 
 /** A coloured block on the timeline – either a movie screening or an event slot */

@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
   DEFAULT_CONSTRAINTS,
+  DEFAULT_WEEKEND_PROFILE,
   SCHEDULE_CONFIG_KEY,
   MOVIE_PRIORITIES_KEY,
   loadStoredConstraints,
@@ -49,6 +50,13 @@ describe('useScheduleStorage – Browser LocalStorage Persistence', () => {
       goldenHoursEnd: '22:00',
       maxPreShiftMinutes: 60,
       staggerOffsetMinutes: 20,
+      weekendProfile: {
+        enabled: false,
+        openTime: '07:30',
+        closeTime: '01:30',
+        goldenHoursStart: '16:30',
+        goldenHoursEnd: '22:30',
+      },
     };
 
     saveStoredConstraints(custom);
@@ -56,6 +64,19 @@ describe('useScheduleStorage – Browser LocalStorage Persistence', () => {
 
     expect(loaded).toEqual(custom);
     expect(localStorage.getItem(SCHEDULE_CONFIG_KEY)).toBeDefined();
+  });
+
+  it('defaults weekendProfile when loading legacy constraints missing it', () => {
+    mockStorage[SCHEDULE_CONFIG_KEY] = JSON.stringify({
+      openTime: '09:00',
+      closeTime: '23:00',
+      cleaningTimeMinutes: 10,
+      adsTimeMinutes: 5,
+    });
+
+    const loaded = loadStoredConstraints();
+    expect(loaded.openTime).toBe('09:00');
+    expect(loaded.weekendProfile).toEqual(DEFAULT_WEEKEND_PROFILE);
   });
 
   it('resets constraints back to DEFAULT_CONSTRAINTS', () => {

@@ -1,8 +1,20 @@
 import { useState, useCallback } from 'react';
-import { ScheduleConstraints, CachedMoviePriority } from '../types/schedule';
+import {
+  ScheduleConstraints,
+  CachedMoviePriority,
+  WeekendScheduleOverrides,
+} from '../types/schedule';
 
 export const SCHEDULE_CONFIG_KEY = 'cinema_admin_schedule_config';
 export const MOVIE_PRIORITIES_KEY = 'cinema_admin_movie_priorities';
+
+export const DEFAULT_WEEKEND_PROFILE: WeekendScheduleOverrides = {
+  enabled: true,
+  openTime: '08:00',
+  closeTime: '00:30',
+  goldenHoursStart: '17:00',
+  goldenHoursEnd: '22:00',
+};
 
 export const DEFAULT_CONSTRAINTS: ScheduleConstraints = {
   openTime: '08:30',
@@ -13,6 +25,7 @@ export const DEFAULT_CONSTRAINTS: ScheduleConstraints = {
   goldenHoursEnd: '21:30',
   maxPreShiftMinutes: 45,
   staggerOffsetMinutes: 15,
+  weekendProfile: { ...DEFAULT_WEEKEND_PROFILE },
 };
 
 export function loadStoredConstraints(): ScheduleConstraints {
@@ -20,6 +33,23 @@ export function loadStoredConstraints(): ScheduleConstraints {
     const raw = localStorage.getItem(SCHEDULE_CONFIG_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
+      const parsedWeekend = parsed.weekendProfile;
+      const weekendProfile: WeekendScheduleOverrides =
+        parsedWeekend && typeof parsedWeekend === 'object'
+          ? {
+              enabled:
+                typeof parsedWeekend.enabled === 'boolean'
+                  ? parsedWeekend.enabled
+                  : DEFAULT_WEEKEND_PROFILE.enabled,
+              openTime: parsedWeekend.openTime || DEFAULT_WEEKEND_PROFILE.openTime,
+              closeTime: parsedWeekend.closeTime || DEFAULT_WEEKEND_PROFILE.closeTime,
+              goldenHoursStart:
+                parsedWeekend.goldenHoursStart || DEFAULT_WEEKEND_PROFILE.goldenHoursStart,
+              goldenHoursEnd:
+                parsedWeekend.goldenHoursEnd || DEFAULT_WEEKEND_PROFILE.goldenHoursEnd,
+            }
+          : { ...DEFAULT_WEEKEND_PROFILE };
+
       return {
         openTime: parsed.openTime || DEFAULT_CONSTRAINTS.openTime,
         closeTime: parsed.closeTime || DEFAULT_CONSTRAINTS.closeTime,
@@ -29,12 +59,16 @@ export function loadStoredConstraints(): ScheduleConstraints {
         goldenHoursEnd: parsed.goldenHoursEnd || DEFAULT_CONSTRAINTS.goldenHoursEnd,
         maxPreShiftMinutes: typeof parsed.maxPreShiftMinutes === 'number' ? parsed.maxPreShiftMinutes : DEFAULT_CONSTRAINTS.maxPreShiftMinutes,
         staggerOffsetMinutes: typeof parsed.staggerOffsetMinutes === 'number' ? parsed.staggerOffsetMinutes : DEFAULT_CONSTRAINTS.staggerOffsetMinutes,
+        weekendProfile,
       };
     }
   } catch (err) {
     console.error('Failed to parse schedule constraints from localStorage:', err);
   }
-  return { ...DEFAULT_CONSTRAINTS };
+  return {
+    ...DEFAULT_CONSTRAINTS,
+    weekendProfile: { ...DEFAULT_WEEKEND_PROFILE },
+  };
 }
 
 export function saveStoredConstraints(constraints: ScheduleConstraints): void {
@@ -51,7 +85,10 @@ export function resetStoredConstraints(): ScheduleConstraints {
   } catch (err) {
     console.error('Failed to reset schedule constraints in localStorage:', err);
   }
-  return { ...DEFAULT_CONSTRAINTS };
+  return {
+    ...DEFAULT_CONSTRAINTS,
+    weekendProfile: { ...DEFAULT_WEEKEND_PROFILE },
+  };
 }
 
 export function loadStoredMoviePriorities(): Record<number, CachedMoviePriority> {

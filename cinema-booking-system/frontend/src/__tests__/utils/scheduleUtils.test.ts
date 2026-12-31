@@ -9,6 +9,9 @@ import {
   subtractIntervalFromSlots,
   detectConflicts,
   runAutoFill,
+  isWeekendDate,
+  getDayType,
+  resolveEffectiveConstraints,
 } from '../../utils/scheduleUtils';
 import { ScheduleConstraints, ScheduledMovie, ShowtimeBlock } from '../../types/schedule';
 
@@ -1026,6 +1029,105 @@ describe('Admin Showtime Block Moving & Timeline Drag-and-Drop Interaction', () 
     const b3EndISO = toISO(date, toHHMM(b3EndLinear), Math.floor(b3EndLinear / 1440));
     expect(b3StartISO).toBe('2026-10-16T01:20:00'); // Rolls over to 10-16
     expect(b3EndISO).toBe('2026-10-16T02:00:00'); // Rolls over to 10-16
+  });
+});
+
+describe('Weekday vs Weekend Differentiation & Smooth Distribution', () => {
+  const baseConstraints: ScheduleConstraints = {
+    openTime: '08:30',
+    closeTime: '23:45',
+    cleaningTimeMinutes: 15,
+    adsTimeMinutes: 10, // buffer = 25 min
+    goldenHoursStart: '18:30',
+    goldenHoursEnd: '21:30',
+    maxPreShiftMinutes: 45,
+    staggerOffsetMinutes: 0,
+    weekendProfile: {
+      enabled: true,
+      openTime: '08:00',
+      closeTime: '00:30',
+      goldenHoursStart: '17:00',
+      goldenHoursEnd: '22:00',
+    },
+  };
+
+  it('classifies Mon–Thu as weekday and Fri–Sun as weekend', () => {
+    // 2026-10-12 is Monday, 2026-10-18 is Sunday
+    expect(isWeekendDate('2026-10-12')).toBe(false); // Mon
+    expect(isWeekendDate('2026-10-13')).toBe(false); // Tue
+    expect(isWeekendDate('2026-10-14')).toBe(false); // Wed
+    expect(isWeekendDate('2026-10-15')).toBe(false); // Thu
+    expect(isWeekendDate('2026-10-16')).toBe(true);  // Fri
+    expect(isWeekendDate('2026-10-17')).toBe(true);  // Sat
+    expect(isWeekendDate('2026-10-18')).toBe(true);  // Sun
+
+    expect(getDayType('2026-10-15')).toBe('weekday');
+    expect(getDayType('2026-10-16')).toBe('weekend');
+    expect(getDayType(undefined)).toBe('weekday');
+  });
+
+  it('resolves weekend overrides only when weekendProfile.enabled is true', () => {
+    const weekdayResolved = resolveEffectiveConstraints(baseConstraints, '2026-10-14');
+    expect(weekdayResolved.openTime).toBe('08:30');
+    expect(weekdayResolved.closeTime).toBe('23:45');
+    expect(weekdayResolved.goldenHoursStart).toBe('18:30');
+    expect(weekdayResolved.goldenHoursEnd).toBe('21:30');
+
+    const weekendResolved = resolveEffectiveConstraints(baseConstraints, '2026-10-17');
+    expect(weekendResolved.openTime).toBe('08:00');
+    expect(weekendResolved.closeTime).toBe('00:30');
+    expect(weekendResolved.goldenHoursStart).toBe('17:00');
+    expect(weekendResolved.goldenHoursEnd).toBe('22:00');
+
+    const disabledConstraints: ScheduleConstraints = {
+      ...baseConstraints,
+      weekendProfile: { ...baseConstraints.weekendProfile!, enabled: false },
+    };
+    const disabledResolved = resolveEffectiveConstraints(disabledConstraints, '2026-10-17');
+    expect(disabledResolved.openTime).toBe('08:30');
+    expect(disabledResolved.closeTime).toBe('23:45');
+  });
+
+  it('schedules all 6 selected movies on a single day without clustered back-to-back stacking', () => {
+    const sixMovies: ScheduledMovie[] = [
+      { id: 1, title: 'Hot A', durationMinutes: 100, priority: 3, isHot: true, colorClass: 'bg-primary' },
+      { id: 2, title: 'Hot B', durationMinutes: 95, priority: 3, isHot: true, colorClass: 'bg-rose-500' },
+      { id: 3, title: 'Mid C', durationMinutes: 90, priority: 2, colorClass: 'bg-violet-500' },
+      { id: 4, title: 'Mid D', durationMinutes: 85, priority: 2, colorClass: 'bg-emerald-500' },
+      { id: 5, title: 'Low E', durationMinutes: 80, priority: 1, colorClass: 'bg-amber-500' },
+      { id: 6, title: 'Low F', durationMinutes: 80, priority: 1, colorClass: 'bg-cyan-500' },
+    ];
+
+    const schedule = runAutoFill(sixMovies, baseConstraints, []);
+    const scheduledIds = new Set(schedule.map((b) => b.movieId));
+
+    // All 6 movies should appear (no starvation)
+    expect(scheduledIds.size).toBe(6);
+
+    // No two consecutive screenings should be the exact same movie
+    for (let i = 0; i < schedule.length - 1; i++) {
+      expect(schedule[i].movieId).not.toBe(schedule[i + 1].movieId);
+    }
+  });
+
+  it('differentiates single-day weekday vs weekend operating windows and hot-movie weighting', () => {
+    const movies: ScheduledMovie[] = [
+      { id: 1, title: 'Hot Blockbuster', durationMinutes: 85, priority: 3, isHot: true, colorClass: 'bg-primary' },
+      { id: 2, title: 'Drama', durationMinutes: 85, priority: 2, colorClass: 'bg-violet-500' },
+      { id: 3, title: 'Indie', durationMinutes: 85, priority: 1, colorClass: 'bg-amber-500' },
+    ];
+
+    const weekday = runAutoFill(movies, baseConstraints, [], 0, { date: '2026-10-14' }); // Wed
+    const weekend = runAutoFill(movies, baseConstraints, [], 0, { date: '2026-10-17' }); // Sat
+
+    expect(weekday[0].startTime).toBe('08:30');
+    expect(weekend[0].startTime).toBe('08:00');
+    expect(weekend.length).toBeGreaterThanOrEqual(weekday.length);
+
+    const weekdayHotCount = weekday.filter((b) => b.movieId === 1).length;
+    const weekendHotCount = weekend.filter((b) => b.movieId === 1).length;
+    expect(weekendHotCount).toBeGreaterThanOrEqual(weekdayHotCount);
+    expect(weekendHotCount / weekend.length).toBeGreaterThan(weekdayHotCount / weekday.length);
   });
 });
 
